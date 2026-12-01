@@ -13,7 +13,7 @@ papers before paying for the whole set, follows the run, and reviews the results
 ## Scope
 
 - **In scope** · The list of runs; Setup (name, paper set, saved schema version, model, API key); the prompt (written
-  from a template, edited by hand, versions, history with compare and restore, export); a test on 1 to 3 papers; launch
+  by the run's model, edited by hand, versions, history with compare and restore, export); a test on 1 to 3 papers; launch
   on all or chosen papers; progress, pause, resume, cancel, retries, per-paper failure and Retry; estimate and actual
   cost and time; the warning limit and key limits; read only after launch; copy, rename (name only), delete; Open in
   Review; Anthropic and OpenAI models.
@@ -24,9 +24,10 @@ papers before paying for the whole set, follows the run, and reviews the results
 
 - **BR-X01** · A run = paper set + saved schema version + prompt version + model + key; it keeps the prompt and System
   prompt versions it was launched with (rules 1, 3).
-- **BR-X02** · The prompt starts from the template (the extraction System prompt and every field of the schema, in
-  schema order; no model is called); every save is a version (20 kept); restoring makes a new version; it can be
-  exported as Markdown (rules 3, 9).
+- **BR-X02** · "Write the prompt" makes one call to the run's model with the extraction System prompt and every field
+  of the schema, in schema order; the text it returns, followed by the field ids, is the prompt, not saved until the
+  expert saves it. The extraction model receives the saved prompt and the PDF, never the System prompt (ADR-037). Every
+  save is a version (20 kept); restoring makes a new version; it can be exported as Markdown (rules 3, 9).
 - **BR-X03** · A test runs on 1 to 3 papers and is never saved; its cost counts for the key (rule 4).
 - **BR-X04** · Launch extracts the chosen papers with the Settings values (papers at the same time, retries, time limit
   per paper). Pause and cancel keep what is done (rule 5).
@@ -35,13 +36,15 @@ papers before paying for the whole set, follows the run, and reviews the results
 - **BR-X06** · After its first launch the set, schema, model, key and prompt are read only; only the name changes; a
   copy is a new draft with the same values (rule 8).
 - **BR-X07** · No workspace, a missing set or schema version, a model not enabled, no key, or a key at its monthly
-  limit stops the test and the launch; Setup says which, with a link to Settings (rule 10).
+  limit stops the test and the launch; Setup says which, with a link to Settings (rule 10). A missing schema version, or
+  a model or key problem, also stops writing the prompt.
 - **BR-X08** · A paper that fails after its retries stays Failed with its reason; the run finishes with the others; it
   can be retried (rule 11).
 - **BR-X09** · Delete is refused while the run is running or paused, and when a paper of the run has a Review version;
   otherwise it deletes the run, its results folder and its data in the tool, after asking (rule 12).
 - **BR-X10** · The estimate uses the catalog price per paper; the actual cost uses the tokens the provider reports;
-  both are shown when the run ends; every billed attempt adds to the key's spending for the month (rule 13, Settings 4).
+  both are shown when the run ends; every billed attempt, writing the prompt included, adds to the key's spending for the
+  month (rule 13, Settings 4).
 - **BR-X11** · The tool writes only `results/<set>/<run>/` in the workspace; PDFs are never changed; the model's answer
   is kept as returned (Data 1).
 - **BR-X12** · Each value carries its page and a quoted text; the service places its box where it finds the text in
@@ -53,7 +56,7 @@ papers before paying for the whole set, follows the run, and reviews the results
 |---|---|---|---|
 | AC-X01 | A workspace with a set and a saved schema | + New run | A draft listed; the provider's default key chosen; the results folder shown |
 | AC-X02 | No workspace, no enabled model, or a key at its limit | Open Setup | The reason with a link to Settings; the next steps disabled |
-| AC-X03 | A draft | Write the prompt | Markdown with the System prompt text and every field of the schema version, in schema order |
+| AC-X03 | A draft with a usable model and key | Write the prompt | One call to that model with the System prompt text and every field of the schema version, in schema order; the returned prompt ends with the field ids, nothing is saved, and the cost counts for the key |
 | AC-X04 | A prompt at v1 | Save with If-Match "1" | v2; restore v1 → v3; 409 when stale; export gives `<run>-prompt.md` |
 | AC-X05 | Prompt saved | Test on papers 7 and 8 | Values with page and quote; nothing written in the workspace or the run |
 | AC-X06 | Prompt saved | Test on 4 papers | 400 |

@@ -5,7 +5,8 @@
 **Interface** · HTTP JSON under `/api/v1/extraction`, local only; files in the data folder and the workspace
 **Reference** · [70-extraction-specification.md](70-extraction-specification.md); JSON Schemas
 [run](schemas/run.schema.json), [prompt version](schemas/prompt-version.schema.json),
-[model answer](schemas/extraction-answer.schema.json), [run manifest](schemas/run-manifest.schema.json)
+[written prompt](schemas/prompt-answer.schema.json), [model answer](schemas/extraction-answer.schema.json),
+[run manifest](schemas/run-manifest.schema.json)
 
 ## Runs (OP-X01) and sets (OP-X02)
 
@@ -26,7 +27,11 @@
 
 ## Prompt (OP-X03)
 
-`POST …/prompt/template` → `{text, system_prompt_version, schema_ref}`, not saved; `GET …/prompt` →
+`POST …/prompt/write` → `{text, system_prompt_version, schema_ref, usd, seconds}`, not saved: one call to the run's
+model (a text request: the System prompt, the schema and what the prompt must fit; answer `{prompt}`), answered when
+the model finishes, with the Settings retries and time limit. `text` is that prompt followed by `## Field ids`. Errors:
+404 `run_not_found`; 409 `run_locked` or a model or key `blocked` code; 422 `schema_not_found`; 502 with the model
+call's code (`key_rejected`, `rate_limited`, `timeout`, `provider_error`, `bad_answer`, …). `GET …/prompt` →
 `{n, text, saved_at, saved_by, note, system_prompt_version, schema_ref, stale_schema, keep, problems}` with `ETag`;
 `GET …/prompt/versions[/<n>]`; `POST …/prompt/versions` `{text, note?, system_prompt_version?}` + `If-Match` → 201;
 `POST …/prompt/versions/<n>/restore` + `If-Match` → 201; `GET …/prompt.md` → the current text as a download.

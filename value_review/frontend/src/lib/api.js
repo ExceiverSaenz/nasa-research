@@ -105,7 +105,8 @@ export const api = {
   editRun: async (id, body) => (await request(`/extraction/runs/${id}`, { method: 'PATCH', body })).data,
   copyRun: async (id) => (await request(`/extraction/runs/${id}/copy`, { method: 'POST' })).data,
   deleteRun: async (id) => { await request(`/extraction/runs/${id}`, { method: 'DELETE' }); },
-  promptTemplate: async (id) => (await request(`/extraction/runs/${id}/prompt/template`, { method: 'POST' })).data,
+  // one call to the run's model: it writes the prompt from the System prompt and the schema; nothing is saved
+  writeRunPrompt: async (id) => (await request(`/extraction/runs/${id}/prompt/write`, { method: 'POST' })).data,
   runPrompt: async (id) => (await request(`/extraction/runs/${id}/prompt`)).data,
   runPromptVersions: async (id) => (await request(`/extraction/runs/${id}/prompt/versions`)).data,
   runPromptVersion: async (id, n) => (await request(`/extraction/runs/${id}/prompt/versions/${n}`)).data,

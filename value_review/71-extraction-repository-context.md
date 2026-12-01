@@ -8,7 +8,7 @@
 |---|---|
 | `service/extraction/__init__.py` `install_extraction` | Registers the routes; loads the SDKs in the background |
 | `service/extraction/runs.py` `Context`, `install_runs`, `blocked`, `view` | Runs, Setup checks (BR-X07), lock after launch, copy, delete |
-| `service/extraction/prompt.py` `template`, `install_prompt` | The template, versions, restore, export |
+| `service/extraction/prompt.py` `writer_request`, `with_field_ids`, `install_prompt` | Writing the prompt with the run's model, versions, restore, export |
 | `service/extraction/models.py` `extract`, `price`, `ModelError` | One model call per paper (Anthropic, OpenAI) |
 | `service/extraction/results.py` `to_result`, `PdfText`, `write_result`, `write_manifest` | Answer → baseline result; box placement |
 | `service/extraction/work.py` `extract_one`, `require_ready` | Retries, spending, shared by tests and launches |

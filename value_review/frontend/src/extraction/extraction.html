@@ -206,9 +206,11 @@
 
 <sc-if value="{{noPrompt}}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #F2F6FC; border: 1px solid #D5DBE5; border-radius: 6px">
-<span style="font-weight: 600; color: #071B3F">The first prompt is written for you</span>
-<span style="color: #3B4557">It starts from the <a href="Settings.dc.html">System prompt {{sysCurrent}}</a>, which is the same for every extraction, and lists every field of the schema of this run, <b style="font-weight: 600">{{run.schemaName}}</b>. No model is called. Then edit it as you need.</span>
-<div><button type="button" onClick="{{generate}}" style="height: 44px; padding: 0 18px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">Write the prompt</button></div>
+<span style="font-weight: 600; color: #071B3F">The model writes the first prompt</span>
+<span style="color: #3B4557">It starts from the <a href="Settings.dc.html">System prompt {{sysCurrent}}</a>, which is the same for every extraction, and the schema of this run, <b style="font-weight: 600">{{run.schemaName}}</b>. From both it writes a prompt for this extraction. This makes one short call to the model of this run, which counts for your key. Then edit it as you need.</span>
+<sc-if value="{{writeBlocked}}" hint-placeholder-val="{{ false }}"><div role="alert" style="padding: 10px 12px; border-radius: 6px; background: #FDE7E4; color: #7A1B12; font-size: 13px">{{writeWhy}} <a href="Settings.dc.html" style="color: #7A1B12">Open Settings</a></div></sc-if>
+<div><button type="button" onClick="{{generate}}" disabled="{{writeOff}}" style="opacity: {{writeOp}}; height: 44px; padding: 0 18px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">{{writeLabel}}</button></div>
+<sc-if value="{{writing}}" hint-placeholder-val="{{ false }}"><span role="status" style="color: #3B4557; font-size: 13px">The model is writing. It can take a minute.</span></sc-if>
 </div>
 </sc-if>
 
@@ -228,7 +230,7 @@
 <sc-if value="{{schemaChanged}}" hint-placeholder-val="{{ false }}">
 <div role="status" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 6px; background: #FFF3D6; color: #5C3D00; font-size: 13px">
 <span style="flex: 1 1 240px">The schema changed after this prompt was written. The prompt still lists the old fields. Nothing is rewritten by itself.</span>
-<button type="button" onClick="{{generate}}" style="height: 40px; padding: 0 14px; border: 1px solid #5C3D00; border-radius: 6px; background: #FFFFFF; color: #5C3D00; font: inherit; font-size: 14px; font-weight: 600">Regenerate</button>
+<button type="button" onClick="{{generate}}" disabled="{{writeOff}}" style="opacity: {{writeOp}}; height: 40px; padding: 0 14px; border: 1px solid #5C3D00; border-radius: 6px; background: #FFFFFF; color: #5C3D00; font: inherit; font-size: 14px; font-weight: 600">{{regenLabel}}</button>
 </div>
 </sc-if>
 
@@ -239,7 +241,7 @@
 <div style="display: flex; gap: 10px; flex-wrap: wrap">
 <button type="button" onClick="{{openPrompt}}" style="height: 44px; padding: 0 18px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">{{openLabel}}</button>
 <button type="button" onClick="{{toTest}}" style="height: 44px; padding: 0 18px; border: 1px solid #0B3D91; border-radius: 6px; background: #FFFFFF; color: #0B3D91; font: inherit; font-size: 14px; font-weight: 600">Next: test on a few papers</button>
-<sc-if value="{{canRewrite}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{generate}}" style="height: 44px; padding: 0 18px; border: 1px solid #C6CEDB; border-radius: 6px; background: #FFFFFF; color: #101828; font: inherit; font-size: 14px">Write it again from the schema</button></sc-if>
+<sc-if value="{{canRewrite}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{generate}}" disabled="{{writeOff}}" style="opacity: {{writeOp}}; height: 44px; padding: 0 18px; border: 1px solid #C6CEDB; border-radius: 6px; background: #FFFFFF; color: #101828; font: inherit; font-size: 14px">{{rewriteLabel}}</button></sc-if>
 </div>
 </sc-if>
 

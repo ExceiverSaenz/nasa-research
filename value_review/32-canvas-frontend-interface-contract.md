@@ -60,7 +60,7 @@ What the front end draws but the backend cannot serve yet. Each row closes when 
 | PEND-03 | Run metadata for "Results from" | Review header | Pair name and folder |
 | PEND-04 | API keys, usage, models | — | Closed: Settings and Extraction use the service; spending is recorded (ADR-029) |
 | PEND-05 | System prompts and their versions | — | Closed: Settings, Extraction and Normalize use the service (ADR-019, ADR-034) |
-| PEND-06 | The assistant that proposes prompt changes | Extraction · Prompt | Not available: the prompt is written from a template and edited by hand (70-extraction-specification.md) |
+| PEND-06 | The assistant that proposes prompt changes | Extraction · Prompt | Not available: the run's model writes the first prompt (ADR-037); changes are made by hand (70-extraction-specification.md) |
 | PEND-07 | Test and launch of runs, progress, cost | — | Closed: the service (ADR-025 to ADR-029); Google and own-server models still pending |
 | PEND-08 | Normalization rules, validation, results | — | Closed: the service (90-normalize-specification.md); Copy rules and the assistant's chat still pending |
 | PEND-09 | Username and initials | Settings · Profile, top bar | Closed: the service (ADR-018) |

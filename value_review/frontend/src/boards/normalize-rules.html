@@ -288,8 +288,8 @@
 </div>
 <div style="display: flex; flex-direction: column; gap: 4px">
 <label for="dec" style="font-weight: 600">Decimals</label>
-<select id="dec" style="height: 40px; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF; color: #101828">
-<option>As in the paper</option><option>Round to 1</option><option>Round to 0</option>
+<select id="dec" value="{{decVal}}" onChange="{{onDec}}" style="height: 40px; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF; color: #101828">
+<option value="paper">As in the paper</option><option value="1">Round to 1</option><option value="0">Round to 0</option>
 </select>
 </div>
 </div>

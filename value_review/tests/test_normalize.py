@@ -60,6 +60,16 @@ class Pure(unittest.TestCase):
         self.assertEqual([(p['key'], p['n']) for p in nz.patterns(cat, vals)], [('other', 2), ('allowed', 1)])
         self.assertEqual(nz.patterns({**cat, 'type': 'text'}, vals), [])
 
+    def test_the_rounding_of_the_rule_reaches_the_request(self):   # BR-N04, BR-N06
+        from value_review.service.normalize import build_prompt
+        field = {'label': 'Strain Rate', 'type': 'number', 'unit': '1/s'}
+        rule = {'text': 'Copy it.', 'context': '', 'output_fields': [{'label': 'Value', 'on': True}], 'follow_examples': False,
+                'examples': [], 'decimals': 'paper'}
+        values = [{'id': 'a', 'value': '1', 'unit': ''}]
+        self.assertNotIn('Round the value', build_prompt('System.', field, rule, values))
+        self.assertIn('Round the value to 1 decimal.', build_prompt('System.', field, {**rule, 'decimals': '1'}, values))
+        self.assertIn('Round the value to 0 decimals.', build_prompt('System.', field, {**rule, 'decimals': '0'}, values))
+
     def test_outdated_and_missing_answers(self):   # BR-N07, BR-N06
         s = {'paper': '7', 'version_n': 1, 'rule_version': 2}
         self.assertFalse(nz.is_outdated(s, {'7': 1}, 2))

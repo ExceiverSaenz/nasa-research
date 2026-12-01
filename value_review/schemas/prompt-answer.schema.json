@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://value-review.invalid/schemas/prompt-answer.schema.json",
+  "title": "What the model returns when it writes a run's extraction prompt (structured output, OP-X03, ADR-037).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["prompt"],
+  "properties": {
+    "prompt": { "type": "string", "description": "The finished extraction prompt, in Markdown." }
+  }
+}

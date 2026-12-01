@@ -1,35 +1,44 @@
 """Tests of a run's prompt (72-extraction-interface-contract.md, OP-X03): AC-X03, AC-X04, BR-X02."""
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from value_review import schemas  # noqa: E402
-from value_review.service.extraction.prompt import field_line, template  # noqa: E402
-from value_review.tests.test_extraction_runs import API, ExtractionBase  # noqa: E402
+from value_review.service.extraction.prompt import field_line, with_field_ids, writer_request  # noqa: E402
+from value_review.tests.test_extraction_runs import API, SONNET, ExtractionBase  # noqa: E402
 
 
-class Template(unittest.TestCase):
-    def test_fields_in_order_with_their_details(self):   # AC-X03
-        content = {'description': 'Sub-size specimens.', 'groups': [
-            {'group_id': 'g_1', 'name': 'Results', 'fields': [
-                {'field_id': 'f_ys', 'name': 'Yield strength', 'type': 'number', 'unit': 'MPa', 'allowed': [], 'multiple': False, 'description': 'At 0.2 % offset.'},
-                {'field_id': 'f_ratio', 'name': 'Ratio', 'type': 'calculated', 'unit': '', 'allowed': [], 'multiple': False, 'description': ''}]},
-            {'group_id': 'g_2', 'name': 'Material', 'fields': [
-                {'field_id': 'f_cls', 'name': 'Class', 'type': 'category', 'unit': '', 'allowed': ['steel', 'alloy'], 'multiple': True, 'description': ''}]}]}
-        text = template('You read papers.', 'Tensile', 3, content)
-        self.assertTrue(text.startswith('You read papers.\n\n# Task'))
-        self.assertIn('the schema "Tensile" (version 3)', text)
+CONTENT = {'description': 'Sub-size specimens.', 'groups': [
+    {'group_id': 'g_1', 'name': 'Results', 'fields': [
+        {'field_id': 'f_ys', 'name': 'Yield strength', 'type': 'number', 'unit': 'MPa', 'allowed': [], 'multiple': False, 'description': 'At 0.2 % offset.'},
+        {'field_id': 'f_ratio', 'name': 'Ratio', 'type': 'calculated', 'unit': '', 'allowed': [], 'multiple': False, 'description': ''}]},
+    {'group_id': 'g_2', 'name': 'Material', 'fields': [
+        {'field_id': 'f_cls', 'name': 'Class', 'type': 'category', 'unit': '', 'allowed': ['steel', 'alloy'], 'multiple': True, 'description': ''}]}]}
+
+
+class Writer(unittest.TestCase):
+    def test_the_request_holds_the_system_prompt_and_every_field_in_order(self):   # AC-X03
+        text = writer_request('You write prompts.', 'Tensile', 3, CONTENT)
+        self.assertTrue(text.startswith('You write prompts.\n\n# Schema\n\n"Tensile" (version 3)'))
         self.assertIn('Sub-size specimens.', text)
         self.assertLess(text.index('### Results'), text.index('### Material'))
         self.assertIn('- **Yield strength** (`f_ys`) · number; unit MPa. At 0.2 % offset.', text)
         self.assertIn('- **Class** (`f_cls`) · category; one or more of: steel, alloy', text)
         self.assertNotIn('(`f_ratio`)', text)
-        self.assertIn('Do not extract these calculated fields; they are computed later: Ratio.', text)
+        self.assertIn('must not ask for these calculated fields; they are computed later: Ratio.', text)
+        self.assertIn('Do not extract anything yourself.', text)
         self.assertEqual(field_line({'field_id': 'x', 'name': 'X', 'type': 'text', 'unit': '', 'allowed': [], 'multiple': False, 'description': ' '}),
                          '- **X** (`x`) · text')
+
+    def test_the_field_ids_follow_the_written_prompt(self):
+        text = with_field_ids('  Read the paper.\n', CONTENT)
+        self.assertEqual(text, 'Read the paper.\n\n## Field ids\n\nIn `field_id` use exactly one of these ids: '
+                               '`f_ys` Yield strength; `f_cls` Class.\n')
+        self.assertEqual(with_field_ids('Read.', {'groups': []}), 'Read.\n')
 
 
 class Prompt(ExtractionBase):
@@ -41,16 +50,76 @@ class Prompt(ExtractionBase):
     def save(self, text, match, **extra):
         return self.c.post(f'{self.base}/versions', json={'text': text, **extra}, headers={'If-Match': match})
 
-    def test_the_template_lists_every_field_of_the_schema(self):   # AC-X03
-        body = self.c.post(f'{self.base}/template').json()
-        system = self.c.get('/api/v1/system-prompts/extraction').json()
-        version = self.c.get('/api/v1/schemas/tensile-properties/versions/1').json()['content']
-        fields = [f for g in version['groups'] for f in g['fields']]
-        self.assertTrue(body['text'].startswith(system['text'].strip()))
-        self.assertEqual((body['system_prompt_version'], body['schema_ref']), (1, {'id': 'tensile-properties', 'version': 1}))
-        positions = [body['text'].index(f'(`{f["field_id"]}`)') for f in fields]
+    def write(self, rid=None):
+        return self.c.post(f'{API}/runs/{rid or self.rid}/prompt/write')
+
+    def calls(self):
+        return [r for r in self.fake.requests if 'prompt' in r]
+
+    def test_write_asks_the_runs_model_once_and_saves_nothing(self):   # AC-X03, BR-X02, BR-X10
+        self.fake.requests.clear()
+        r = self.write()
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        system = self.c.get('/api/v1/system-prompts/extraction').json()['text'].strip()
+        content = self.c.get('/api/v1/schemas/tensile-properties/versions/1').json()['content']
+        ids = [f['field_id'] for g in content['groups'] for f in g['fields']]
+
+        [call] = self.calls()
+        self.assertEqual((call['provider'], call['model'], call['pdf_bytes']), ('anthropic', SONNET.split(':')[1], 0))
+        self.assertTrue(call['prompt'].startswith(system))
+        positions = [call['prompt'].index(f'(`{i}`)') for i in ids]
         self.assertEqual(positions, sorted(positions))   # schema order
+        self.assertTrue(body['text'].startswith('# Extraction prompt (fake)'))
+        self.assertNotIn(system.splitlines()[0], body['text'])
+        listed = body['text'].split('## Field ids', 1)[1]
+        self.assertTrue(all(f'`{i}` ' in listed for i in ids))
+        self.assertEqual((body['system_prompt_version'], body['schema_ref'], body['usd']),
+                         (1, {'id': 'tensile-properties', 'version': 1}, 0.008))
+        ctx = self.c.app.state.extraction
+        self.assertEqual(ctx.spending.spent(self.anthropic, ctx.month()), 0.008)
         self.assertFalse((self.data / 'extraction' / 'runs' / self.rid / 'prompt').exists())   # not saved
+
+    def test_the_extraction_model_receives_the_saved_prompt_only(self):   # ADR-037
+        body = self.write().json()
+        self.assertEqual(self.save(body['text'], '"0"', system_prompt_version=1).status_code, 201)
+        self.fake.requests.clear()
+        job = self.c.post(f'{API}/runs/{self.rid}/tests', json={'papers': ['7']}).json()
+        for _ in range(300):
+            job = self.c.get(f'{API}/tests/{job["id"]}').json()
+            if job['status'] == 'done':
+                break
+            time.sleep(0.1)
+        self.assertEqual(job['papers'][0]['status'], 'done', job)
+        [call] = self.calls()
+        self.assertEqual(call['prompt'], body['text'])
+        self.assertGreater(call['pdf_bytes'], 0)
+        self.assertNotIn('You write extraction prompts', call['prompt'])
+
+    def test_write_is_refused_before_any_call(self):   # BR-X07
+        self.c.put('/api/v1/models', json={'enabled': [], 'default': None})
+        self.fake.requests.clear()
+        r = self.write()
+        self.assertEqual((r.status_code, r.json()['error']['code']), (409, 'model_unavailable'))
+        store = self.c.app.state.extraction.runs
+        run, _ = store.read(self.rid)
+        store.write({**run, 'status': 'complete', 'launched_at': '2026-11-26T10:00:00Z', 'prompt_version': 1})
+        self.assertEqual(self.write().json()['error']['code'], 'run_locked')
+        self.assertEqual(self.calls(), [])
+
+    def test_write_reports_a_provider_failure_and_an_empty_answer(self):
+        self.addCleanup(self.fake.failures.clear)
+        self.addCleanup(setattr, self.fake, 'write', self.fake.write)
+        retries = self.c.get('/api/v1/settings').json()['extraction']['retries']
+        self.fake.failures.extend([500] * (1 + retries))
+        self.c.app.state.extraction.backoff = 0
+        r = self.write()
+        self.assertEqual((r.status_code, r.json()['error']['code']), (502, 'provider_error'))
+        ctx = self.c.app.state.extraction
+        self.assertEqual(ctx.spending.spent(self.anthropic, ctx.month()), 0)
+        self.fake.write = lambda _request: {'prompt': '  '}
+        r = self.write()
+        self.assertEqual((r.status_code, r.json()['error']['code']), (502, 'bad_answer'))
 
     def test_versions_restore_conflict_and_export(self):   # AC-X04
         self.assertEqual(self.c.get(self.base).json()['n'], 0)
