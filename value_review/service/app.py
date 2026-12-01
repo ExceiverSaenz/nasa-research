@@ -51,6 +51,16 @@ API = '/api/v1'
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'web')
 
 
+class WebFiles(StaticFiles):
+    """The front end. The page is checked with the server on every load, so an update reaches the browser at once; the
+    files under assets/ have a hash in their name and never change."""
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        immutable = path.replace('\\', '/').startswith('assets/')
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable' if immutable else 'no-cache'
+        return response
+
+
 class SourceIn(BaseModel):
     """One folder pair as sent from Settings; ``id`` is left out for a new pair (the service makes one)."""
     model_config = ConfigDict(extra='forbid')
@@ -1037,6 +1047,6 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
 
     # --- front end (step 5) ----------------------------------------------------
     if web_dir and os.path.isdir(web_dir):
-        app.mount('/', StaticFiles(directory=web_dir, html=True), name='web')
+        app.mount('/', WebFiles(directory=web_dir, html=True), name='web')
 
     return app

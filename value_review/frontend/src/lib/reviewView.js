@@ -56,7 +56,7 @@ export const shortDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US'
 export function paperRow(p) {
   const status = STATUS[p.status] || 'Not started';
   return {
-    id: Number(p.paper), key: p.paper, title: p.title, hasResults: true,
+    id: Number(p.paper), key: p.paper, title: p.title || `Paper ${p.paper}`, hasResults: true,   // runs made here have no titles: the name is the link
     records: p.records || 0, values: p.values || 0, alerts: p.needs_check || 0, done: p.reviewed || 0,
     pct: p.total ? Math.round((p.reviewed / p.total) * 100) : 0,
     status, statusRank: RANK[status], dot: STATUS_DOT[status],

@@ -56,6 +56,12 @@ test('a folder pair as an extraction: real counts, unknown metadata as "—" (AD
   assert.equal(extractionRow({ id: 'x', name: 'X' }, []).status, 'Not started');
 });
 
+test('a paper without a title is named after its number, so its link has text', () => {
+  assert.equal(paperRow(P(2, 'done', 1, 1, { title: '' })).title, 'Paper 2');
+  assert.equal(paperRow(P(4, 'done', 1, 1, { title: null })).title, 'Paper 4');
+  assert.equal(paperRow(P(5, 'done', 1, 1, { title: 'Sub-size tensile tests' })).title, 'Sub-size tensile tests');
+});
+
 test('papers of one extraction: chips, search, sort and tiles as on the board', () => {
   const rows = [P(3, 'in_progress', 5, 10), P(1, 'done', 10, 10, { latest: { n: 2, at: '2026-11-14T16:20:00Z', by: 'Ana' } }), P(2, 'not_started', 0, 4)].map(paperRow);
   assert.deepEqual(rows[1].modified, 'November 14');
