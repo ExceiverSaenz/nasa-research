@@ -1,6 +1,6 @@
 """A local fake of the model providers, for the tests (52-models-keys-interface-contract.md,
 72-extraction-interface-contract.md): their "list models" endpoints, and the Anthropic Messages and OpenAI Responses
-endpoints a run calls.
+endpoints the service calls to write a prompt, to extract a paper and to normalize a batch.
 
 It answers on 127.0.0.1 only. A key in ``GOOD`` gets 200 with that provider's answer shape, a key starting with
 ``slow-`` waits longer than the service's timeout, any other key gets 401. Requests are recorded (path and headers) so
@@ -62,6 +62,14 @@ def normalize_for(values):
     return {'results': out}
 
 
+def prompt_for(request):
+    """The fake model's answer when asked to write an extraction prompt (ADR-037): a short prompt that repeats the
+    field lines of the request, and none of the instructions it was given."""
+    fields = [line for line in request.splitlines() if line.startswith('- **')]
+    return {'prompt': '# Extraction prompt (fake)\n\nExtract these fields from the attached paper, one record per specimen '
+                      'or test condition.\n\n' + '\n'.join(fields)}
+
+
 def _values_in(prompt):
     try:
         return json.loads(prompt.split('<values>', 1)[1].split('</values>', 1)[0])
@@ -76,6 +84,7 @@ class FakeProvider:
         # or "slow" to wait ``delay`` first); then ``answer`` (a function of the PDF's sha256) gives the answer
         self.failures, self.answer, self.usage = [], answer_for, (1000, 200)
         self.normalize = normalize_for   # a function of the batch's values [{id, value, unit}], for Normalize requests
+        self.write = prompt_for   # a function of the writer's request text, for "Write the prompt"
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -130,6 +139,8 @@ class FakeProvider:
                         answer = 'not json {'
                     elif not raw and 'results' in (schema.get('properties') or {}):
                         answer = json.dumps(outer.normalize(_values_in(text)))
+                    elif not raw and 'prompt' in (schema.get('properties') or {}):
+                        answer = json.dumps(outer.write(text))
                     else:
                         answer = json.dumps(outer.answer(hashlib.sha256(raw).hexdigest()))
                     tokens_in, tokens_out = outer.usage

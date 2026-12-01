@@ -18,7 +18,7 @@ async function runOnV2(server) {
   await server.api('/schemas/tensile-properties/versions', send({ content, note: 'v2' }, 'POST', { 'If-Match': '"1"' }));
   const run = await server.api('/extraction/runs', send({ name: 'On v2', set: 'tensile', schema_id: 'tensile-properties', schema_version: 2,
     model: 'anthropic:claude-opus-5-5' }));
-  const { text } = await server.api(`/extraction/runs/${run.id}/prompt/template`, send({}));
+  const { text } = await server.api(`/extraction/runs/${run.id}/prompt/write`, send({}));
   await server.api(`/extraction/runs/${run.id}/prompt/versions`, send({ text }, 'POST', { 'If-Match': '"0"' }));
   await server.api(`/extraction/runs/${run.id}/launch`, send({ papers: ['7'] }));
   await expect.poll(async () => (await server.api(`/extraction/runs/${run.id}`)).status, { timeout: 30000 }).toBe('complete');

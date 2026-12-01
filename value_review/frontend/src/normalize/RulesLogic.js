@@ -402,6 +402,7 @@ export default class RulesLogic extends DCLogic {
       addCust: () => { if (!custBad) { addLine(`- ${cust.name.trim()}: ${cust.act.trim().replace(/[.]+$/, '')}.`); this.setState({ cust: { open: false, name: '', act: '' } }); } },
       fieldRows, fieldNew: st.fieldNew, onFieldNew: (e) => this.setState({ fieldNew: e.target.value }), fieldOff: !st.fieldNew.trim(), fieldOp: st.fieldNew.trim() ? 1 : 0.5,
       addField: () => { const n = st.fieldNew.trim(); if (n) { setFields(fieldList.concat([{ label: n, on: true }])); this.setState({ fieldNew: '' }); } },
+      decVal: rule.decimals || 'paper', onDec: (e) => this.edit(fid, { decimals: e.target.value }),
       followOn: !!rule.follow_examples, toggleFollow: () => this.edit(fid, { follow_examples: !rule.follow_examples }),
       exOpen: st.exOpen && dec === 'norm' && !isArch, exOpenStr: String(st.exOpen), exLabel: st.exOpen ? 'Cancel' : '+ Add an example from a reviewed value',
       openEx: () => this.setState({ exOpen: !st.exOpen, exSel: null, exOut: '' }), cancelEx: () => this.setState({ exOpen: false, exSel: null, exOut: '' }),

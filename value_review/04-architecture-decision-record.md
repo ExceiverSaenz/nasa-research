@@ -1159,3 +1159,43 @@ The data folder. The workspace keeps only papers and model results (Extraction r
 ### Decision and rationale
 
 The template, shown as the assistant's proposal that the expert applies or ignores. Review this when PEND-06 is designed.
+
+---
+
+## ADR-037 · The run's model writes the first prompt; the System prompt never reaches the extraction model
+
+**Status** · Accepted (the user, 2026-11-30)
+**Date** · 2026-11-30
+**Reference** · BR-X02, AC-X03; canvas board Extraction ("The assistant writes the first prompt")
+
+### Context
+
+The extraction System prompt (ADR-019) tells a model how to write extraction prompts. The first build of Extraction
+called no model: it put that text in front of the list of fields and sent the result, with each PDF, to the extraction
+model. In the first real run (3 papers) the model followed the first instruction: it wrote a prompt in its completion
+notes and returned no records and no values. The fake provider of the tests ignores instructions, so no test showed it.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| The run's model writes the prompt from the System prompt and the schema | What the canvas and the System prompt describe; the expert reads and edits the real prompt | One more call on the key; a model and key are needed to write the prompt; the written text varies |
+| A template without the System prompt | No cost; deterministic | The System prompt would do nothing for Extraction |
+| A new System prompt addressed to the extraction model | No code change | Changes what the setting is for; each installation must edit it by hand |
+
+### Decision and rationale
+
+The first. The tool appends the schema's field ids to the written text, so values come back under known ids whatever the
+writer left out; the text stays visible and editable.
+
+### Consequences
+
+- `POST …/prompt/template` is replaced by `POST …/prompt/write`.
+- Prompts saved before this change still start with the System prompt: a draft must be written again. A launched run is
+  read only, so make a copy of it.
+
+### Verification
+
+`test_extraction_prompt.py` (one call, its content, spending, the extraction request, refusals and failures); e2e
+`extraction.spec.js`. A run with a real provider is checked by hand.
+

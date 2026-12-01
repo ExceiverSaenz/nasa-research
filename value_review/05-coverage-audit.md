@@ -326,7 +326,7 @@ no real key or provider is used.
 | AC | Evidence | Status |
 |---|---|---|
 | AC-X01, AC-X02 Setup | `test_extraction_runs.py` (draft, default key, folders, every `blocked` code); e2e "first workflow…", "Setup says what blocks…" | Covered |
-| AC-X03, AC-X04 Prompt | `test_extraction_prompt.py` (template order, versions, conflict, restore, 20 kept, export, locked) | Covered |
+| AC-X03, AC-X04 Prompt | `test_extraction_prompt.py` (one writer call and its content, extraction receives the saved text only, refusals, failures, versions, conflict, restore, 20 kept, export, locked); e2e "first workflow…" | Covered on the fake |
 | AC-X05, AC-X06 Test | `test_extraction_trial.py` (values with page, nothing saved, cost counted, limits, failures); e2e (page image) | Covered |
 | AC-X07 Launch | `test_extraction_launch.py` first workflow (files, manifest, Review); `test_extraction_results.py` (ingest); e2e "Open in Review" | Covered |
 | AC-X08 to AC-X10 | `test_extraction_launch.py` (pause, resume, cancel; failure and retry; restart) | Covered |

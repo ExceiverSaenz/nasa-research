@@ -1,9 +1,10 @@
-"""A run's prompt: the template and the saved versions, OP-X03 (72-extraction-interface-contract.md; BR-X02).
+"""A run's prompt: writing it and its saved versions, OP-X03 (72-extraction-interface-contract.md; BR-X02, ADR-037).
 
-The template is the extraction System prompt followed by every field of the run's schema version, in schema order, as
-Markdown: the text the model receives (canvas Extraction rule 3). No model is called. The expert edits it and saves
-versions; a run keeps the version it was launched with. A saved prompt written for another schema version is flagged
-(``stale_schema``) and nothing is rewritten by itself.
+"Write the prompt" makes one call to the run's model: it receives the extraction System prompt, which tells it how to
+write extraction prompts, and the run's schema version. The text it returns, followed by the list of field ids, is what
+the extraction model later receives with each PDF; the System prompt itself is never sent to the extraction model. The
+expert edits the text and saves versions; a run keeps the version it was launched with. A saved prompt written for
+another schema version is flagged (``stale_schema``) and nothing is rewritten by itself.
 """
 from fastapi import Request, Response
 from fastapi.responses import Response as RawResponse
@@ -12,6 +13,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from ...storage import StorageError
 from ...storage.prompts import KEEP, PromptStore
 from ..errors import ApiError
+from . import models, work
+
+# What the writer must know about the model that will read its prompt (schemas/extraction-answer.schema.json).
+ANSWER_SHAPE = ('records (`record_id`, `label`, `condition`), one per specimen or test condition; values (`field_id`, '
+                '`record_ids`, `value`, `unit`, `page`, `quote`, `flags`, `notes`), where page 1 is the first page of '
+                'the PDF and the quote is copied exactly from that page; and `completion` (`status` complete or partial, '
+                '`notes`).')
 
 TYPE_TEXT = {'number': 'number', 'category': 'category', 'text': 'text', 'calculated': 'calculated'}
 
@@ -34,11 +42,10 @@ def field_line(f):
     return line + (f'. {f["description"].strip()}' if f.get('description', '').strip() else '')
 
 
-def template(system_text, schema_name, version, content):
-    """The prompt the run starts from (AC-X03)."""
-    out = [system_text.strip(), '', '# Task', '',
-           f'Extract from the attached paper the values of the schema "{schema_name}" (version {version}). '
-           'Return one record per specimen or test condition, and for each value the record(s) it belongs to.']
+def writer_request(system_text, schema_name, version, content):
+    """What the run's model receives to write the prompt (AC-X03): the extraction System prompt, every field of the
+    schema version in schema order, and what the prompt it writes must fit."""
+    out = [system_text.strip(), '', '# Schema', '', f'"{schema_name}" (version {version})']
     if content.get('description', '').strip():
         out += ['', content['description'].strip()]
     out += ['', '## Fields']
@@ -49,14 +56,23 @@ def template(system_text, schema_name, version, content):
         if fields:
             out += ['', f'### {g["name"]}', ''] + [field_line(f) for f in fields]
     if skipped:
-        out += ['', f'Do not extract these calculated fields; they are computed later: {", ".join(skipped)}.']
-    out += ['', '## How to answer', '',
-            '- Use the field ids above (`field_id`) for each value.',
-            '- Give each value exactly as written in the paper, with its symbols (for example `710 ± 25`), and its unit as written.',
-            '- For each value give the page number (1 is the first page of the PDF) and a short quote copied exactly from that page.',
-            '- If the paper does not give a value, leave it out. Never guess.',
-            '- Say in `completion` whether you read the whole paper.']
+        out += ['', f'The prompt must not ask for these calculated fields; they are computed later: {", ".join(skipped)}.']
+    out += ['', '## What the prompt you write is used for', '',
+            '- It is sent to the other model with the PDF of one paper. That model sees nothing else of this message, so '
+            'the prompt must be complete on its own.',
+            '- Name every field with its id, exactly as written above.',
+            f'- The other model answers in a fixed structure: {ANSWER_SHAPE}',
+            '- Put the finished prompt, in Markdown, in `prompt`. Do not extract anything yourself.']
     return '\n'.join(out) + '\n'
+
+
+def with_field_ids(text, content):
+    """The written prompt followed by the schema's field ids, so every value comes back under an id the tool knows,
+    whatever the writer left out."""
+    ids = [f'`{f["field_id"]}` {f["name"]}' for g in content['groups'] for f in g['fields'] if f['type'] != 'calculated']
+    if not ids:
+        return text.strip() + '\n'
+    return f'{text.strip()}\n\n## Field ids\n\nIn `field_id` use exactly one of these ids: {"; ".join(ids)}.\n'
 
 
 def if_match(request):
@@ -95,15 +111,33 @@ def install_prompt(app, ctx, api, read_run, schema_version):
             out['stale_schema'] = latest['schema_ref'] != run['schema_ref']
         return out
 
-    @app.post(f'{api}/runs/{{rid}}/prompt/template')
-    def make_template(rid: str):
+    @app.post(f'{api}/runs/{{rid}}/prompt/write')
+    def write_prompt(rid: str):
+        """One call to the run's model (BR-X02). Nothing is saved; the cost counts for the key (BR-X10)."""
         run = read_run(rid)
-        content, meta = schema_version(run['schema_ref']['id'], run['schema_ref']['version'])
+        unlocked(run)
+        ref = run['schema_ref']
+        content, meta = schema_version(ref['id'], ref['version'])
         if content is None:
             raise ApiError(422, 'schema_not_found', 'This schema version cannot be read. Choose another saved version.')
-        n, text = system_prompt()
-        return {'text': template(text, meta['name'], run['schema_ref']['version'], content['content']),
-                'system_prompt_version': n, 'schema_ref': run['schema_ref']}
+        blocked = ctx.model_blocked(run['model'], run['key_id'])
+        if blocked:
+            raise ApiError(409, blocked[0]['code'], blocked[0]['message'], {'blocked': blocked})
+        n, system_text = system_prompt()
+        if not system_text:
+            raise ApiError(500, 'storage_error', 'The extraction System prompt cannot be read. See Settings.')
+        request = writer_request(system_text, meta['name'], ref['version'], content['content'])
+
+        def call(provider, model, key, timeout):
+            return models.complete(provider, model, key, request, 'prompt-answer', timeout, 'prompt')
+        try:
+            answer, _attempts = work.attempt(ctx, run, call)
+        except models.ModelError as error:
+            raise ApiError(502, error.code, error.message) from None
+        if not answer.data['prompt'].strip():
+            raise ApiError(502, 'bad_answer', 'The model returned an empty prompt. Write it again.')
+        return {'text': with_field_ids(answer.data['prompt'], content['content']), 'system_prompt_version': n,
+                'schema_ref': ref, 'usd': answer.usd, 'seconds': answer.seconds}
 
     @app.get(f'{api}/runs/{{rid}}/prompt')
     def get_prompt(rid: str, response: Response):

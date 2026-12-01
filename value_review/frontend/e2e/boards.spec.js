@@ -31,8 +31,10 @@ test('Normalize: a rule drafted, saved, applied, validated and downloaded', asyn
   await expect(page.getByText('Proposed rule')).toBeVisible();
   await page.getByRole('button', { name: 'Apply to the rule' }).click();
   await expect(page.getByLabel('Rule · in your own words')).toHaveValue(/Value ± uncertainty \(e\.g\. 710 ± 25 MPa\)/);
+  await page.getByLabel('Decimals').selectOption('1');   // Round to 1
   await page.getByRole('button', { name: 'Save rule' }).click();
   await expect(page.getByText('Rule saved as v1.')).toBeVisible();
+  expect((await server.api('/normalize/default/rules/yield_strength')).decimals).toBe('1');
 
   // apply it with the fake model
   await page.getByRole('button', { name: /Run ready rules \(1\)/ }).click();

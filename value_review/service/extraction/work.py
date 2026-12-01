@@ -55,27 +55,35 @@ def key_text(ctx, key_id):
     return entry['key']
 
 
-def extract_one(ctx, run, prompt, paper, should_stop=lambda: False):
-    """(answer, result, attempts) for one paper, trying again on failures that may pass (Settings: retries, time limit
-    per paper). Each attempt that the provider billed adds to the key's spending. Raises ModelError after the last."""
+def attempt(ctx, run, call, should_stop=lambda: False):
+    """(answer, attempts) of ``call(provider, model, key, timeout)`` with the run's model and key, trying again on
+    failures that may pass (Settings: retries, time limit per paper). Each attempt that the provider billed adds to the
+    key's spending. Raises ModelError after the last."""
     settings = ctx.settings_now()['extraction']
     provider, model = run['model'].split(':', 1)
     attempts, last = 0, None
-    for attempt in range(1 + settings['retries']):
-        if should_stop() and attempt:
+    for turn in range(1 + settings['retries']):
+        if should_stop() and turn:
             break
         attempts += 1
         try:
-            answer = models.extract(provider, model, key_text(ctx, run['key_id']), prompt, pdf_path(ctx, run, paper),
-                                    settings['minutes'] * 60)
+            answer = call(provider, model, key_text(ctx, run['key_id']), settings['minutes'] * 60)
         except models.ModelError as error:
             last = error
             if not error.retry:
                 break
-            time.sleep(min(2 ** attempt, 30) * ctx.backoff)
+            time.sleep(min(2 ** turn, 30) * ctx.backoff)
             continue
         if answer.usd:
             ctx.spending.add(run['key_id'], ctx.month(), answer.usd)
-        result = results.to_result(answer.data, run, paper, pdf_path(ctx, run, paper), run['set'])
-        return answer, result, attempts
+        return answer, attempts
     raise last or models.ModelError('stopped', 'Stopped before the paper was extracted.', False)
+
+
+def extract_one(ctx, run, prompt, paper, should_stop=lambda: False):
+    """(answer, result, attempts) for one paper, with the retries and spending of ``attempt``."""
+    def call(provider, model, key, timeout):
+        return models.extract(provider, model, key, prompt, pdf_path(ctx, run, paper), timeout)
+    answer, attempts = attempt(ctx, run, call, should_stop)
+    result = results.to_result(answer.data, run, paper, pdf_path(ctx, run, paper), run['set'])
+    return answer, result, attempts

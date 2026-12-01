@@ -8,6 +8,7 @@ import { actualText, diffLines, estimateText, mdBlocks, paperStatus, runStatus }
 const WHEN = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const MODEL_CODES = ['no_model', 'model_unavailable', 'provider_pending'];
 const KEY_CODES = ['no_key', 'key_not_found', 'key_wrong_provider', 'key_at_limit'];
+const WRITE_CODES = [...MODEL_CODES, ...KEY_CODES, 'schema_not_found'];   // what keeps the model from writing a prompt
 const POLL_MS = 1200;
 const chipOn = 'border:1px solid #0B3D91;background:#E6EEFB;color:#071B3F;font-weight:600';
 const chipOff = 'border:1px solid #C6CEDB;background:#FFFFFF;color:#101828';
@@ -20,7 +21,7 @@ export default class ExtractionLogic extends DCLogic {
       view: 'list', loaded: false, error: '', toast: '', q: '', menu: null, dlg: null,
       runs: [], sets: [], schemas: [], models: [], keys: [], sysCurrent: null, root: '',
       runId: null, run: null, tab: 'setup', promptOpen: false,
-      prompt: { n: 0 }, instr: '', promptDirty: false, genSys: null, pvers: [], hv: null, hvTexts: {}, hmode: 'compare',
+      prompt: { n: 0 }, instr: '', promptDirty: false, genSys: null, writing: null, pvers: [], hv: null, hvTexts: {}, hmode: 'compare',
       papers: [], pick: {}, lf: 'new', estimate: null, estimateFor: '', launchEstimate: null, again: false,
       testSel: {}, test: null,
     };
@@ -117,11 +118,20 @@ export default class ExtractionLogic extends DCLogic {
   }
 
   // --- prompt ---------------------------------------------------------------------------
+  // One call to the run's model: it writes the prompt, which stays unsaved until Save version.
   async generate() {
+    const id = this.state.runId;
+    if (this.state.writing === id) return;
+    this.setState({ writing: id, error: '', toast: '' });
     try {
-      const t = await api.promptTemplate(this.state.runId);
-      this.setState({ instr: t.text, genSys: t.system_prompt_version, promptDirty: true, test: null, toast: '' });
-    } catch (e) { this.fail(e); }
+      const t = await api.writeRunPrompt(id);
+      if (this.state.runId === id) {
+        const cost = t.usd == null ? '' : ` It cost about $${Math.max(t.usd, 0.01).toFixed(2)}.`;
+        this.setState({ instr: t.text, genSys: t.system_prompt_version, promptDirty: true, test: null,
+          toast: `The model wrote the prompt.${cost} Read it, change what you need, then save a version.` });
+      }
+    } catch (e) { if (this.state.runId === id) this.fail(e); }
+    if (this.state.writing === id) this.setState({ writing: null });
   }
 
   async savePrompt() {
@@ -274,6 +284,9 @@ export default class ExtractionLogic extends DCLogic {
     const order = ['setup', 'prompt', 'test', 'launch'];
     const labels = { setup: 'Setup', prompt: 'Prompt', test: 'Test', launch: 'Launch' };
     const hasPrompt = st.prompt.n > 0 || st.promptDirty;
+    const writing = st.writing === r.id;
+    const writeProblem = r.blocked.find((b) => WRITE_CODES.includes(b.code));
+    const writeOff = writing || !!writeProblem;
     const tested = !!st.test && st.test.status === 'done';
     const launchState = r.status === 'running' || r.status === 'paused' ? 'active' : (['complete', 'cancelled'].includes(r.status) && !st.again ? 'done' : 'idle');
     const doneStep = { setup: !blocked, prompt: st.prompt.n > 0 && !st.promptDirty, test: tested, launch: r.status === 'complete' };
@@ -385,7 +398,10 @@ export default class ExtractionLogic extends DCLogic {
       popupHelp: locked ? 'Read only: this run has results. Make a copy of the run to change the prompt.' : 'Edit the text on the left; the preview follows. Save version when it is ready. Click outside this window, or Done, to go back.',
       schemaChanged: !!st.prompt.stale_schema && !locked && !st.promptDirty, sysLabel, sysCurrent: st.sysCurrent ? `v${st.sysCurrent}` : '—',
       sysOld: hasPrompt && !!shownSys && !!st.sysCurrent && shownSys !== st.sysCurrent,
-      genSchemaName: `${r.schema_name || r.schema_ref.id} · v${r.schema_ref.version}`, generate: () => this.generate(),
+      genSchemaName: `${r.schema_name || r.schema_ref.id} · v${r.schema_ref.version}`, generate: () => { if (!writeOff) this.generate(); },
+      writing, writeOff, writeOp: writeOff ? 0.5 : 1, writeWhy: writeProblem ? writeProblem.message : '', writeBlocked: !!writeProblem,
+      writeLabel: writing ? 'Writing the prompt…' : 'Write the prompt', rewriteLabel: writing ? 'Writing the prompt…' : 'Write it again from the schema',
+      regenLabel: writing ? 'Writing…' : 'Regenerate',
       onInstr: (e) => this.setState({ instr: e.target.value, promptDirty: true }),
       mdBlocks: mdBlocks(st.instr), mdEmpty: !st.instr.trim(),
       promptOpen: hasPrompt && st.promptOpen && st.tab === 'prompt',

@@ -31,14 +31,17 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   await expect.poll(async () => (await server.api('/extraction/runs')).runs[0].name).toBe('Opus test');
   await setup.getByRole('button', { name: 'Next: design the prompt' }).click();
 
-  // Prompt: written from the template, saved as v1
+  // Prompt: written by the run's model from the System prompt and the schema, saved as v1
   await page.getByRole('button', { name: 'Write the prompt' }).click();
-  await expect(page.getByRole('heading', { name: 'Prompt · v1 · draft' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Prompt · v1 · draft' }).first()).toBeVisible({ timeout: 30000 });   // the first call loads the SDK
+  await expect(page.getByRole('status').filter({ hasText: 'The model wrote the prompt.' })).toBeVisible();
   await page.getByRole('region', { name: 'Prompt' }).getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved prompt v1.' })).toBeVisible();
   const runs = (await server.api('/extraction/runs')).runs;
   const prompt = await server.api(`/extraction/runs/${runs[0].id}/prompt`);
   expect(prompt.text).toContain('(`yield_strength`)');
+  expect(prompt.text).toContain('# Extraction prompt (fake)');          // what the model wrote
+  expect(prompt.text).not.toContain('You write extraction prompts');    // the System prompt stays with the writer
 
   // Test on one paper: values with their page, nothing saved
   await page.getByRole('button', { name: 'Next: test on a few papers' }).click();
@@ -60,7 +63,7 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   await launch.getByRole('button', { name: 'Extract 2 papers' }).click();
   await expect(launch.getByRole('heading', { name: 'Run finished' })).toBeVisible({ timeout: 20000 });
   await expect(launch).toContainText('2 papers extracted into results\\tensile\\new-run\\.');
-  await expect(launch).toContainText('$0.02');   // the actual cost, from the fake's usage
+  await expect(launch).toContainText('$0.02');   // the actual cost of the two papers, from the fake's usage
 
   // Open in Review
   await launch.getByRole('link', { name: 'Open in Review' }).click();
