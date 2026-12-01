@@ -60,7 +60,7 @@ test('Normalize: a rule drafted, saved, applied, validated and downloaded', asyn
   await expect(page.getByText('710 · ± 25 MPa')).toBeVisible();
   // the table scrolls by itself, so a long list does not stretch the page
   const table = page.getByRole('region', { name: 'Normalized values table' });
-  expect(await table.evaluate((el) => { const s = getComputedStyle(el); return [s.overflowY, s.maxHeight !== 'none']; })).toEqual(['auto', true]);
+  expect(await table.evaluate((el) => { const s = getComputedStyle(el); return [s.overflowY, s.maxHeight !== 'none', s.scrollbarWidth]; })).toEqual(['auto', true, 'none']);   // scrolls, bars hidden
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download CSV' }).click()]);
   expect(download.suggestedFilename()).toBe('normalized-default.csv');
   const values = await server.api('/normalize/default/features/yield_strength/values');
