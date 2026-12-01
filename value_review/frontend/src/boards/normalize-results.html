@@ -72,9 +72,9 @@
 <span style="flex: 1 1 0"></span>
 <span style="font-size: 13px; color: #4A5568">{{csvInfo}}</span>
 </div>
-<div style="overflow-x: auto">
+<div role="region" aria-label="Normalized values table" tabindex="0" style="overflow: auto; max-height: max(360px, calc(100vh - 340px))">
 <div style="min-width: {{minW}}px">
-<div style="display: grid; grid-template-columns: 52px minmax(190px, 1.3fr) repeat({{nCols}}, minmax(120px, 1fr)); gap: 12px; padding: 8px 20px; border-bottom: 1px solid #E3E8EF; font-size: 13px; color: #3B4557; font-weight: 600">
+<div style="position: sticky; top: 0; z-index: 1; background: #FFFFFF; display: grid; grid-template-columns: 52px minmax(190px, 1.3fr) repeat({{nCols}}, minmax(120px, 1fr)); gap: 12px; padding: 8px 20px; border-bottom: 1px solid #E3E8EF; font-size: 13px; color: #3B4557; font-weight: 600">
 <span>Paper</span><span>Record</span>
 <sc-for list="{{cols}}" as="c" hint-placeholder-count="5"><span>{{c.label}}</span></sc-for>
 </div>

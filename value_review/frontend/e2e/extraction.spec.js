@@ -69,6 +69,9 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   await launch.getByRole('link', { name: 'Open in Review' }).click();
   await expect(page).toHaveURL(/#\/review\/ws-tensile-new-run-[0-9a-f]{6}$/);
   await expect(page.locator('main')).toContainText('2 of 3 papers with results');
+  // runs made here have no paper titles: the name is "Paper N" and it opens the paper
+  await page.getByRole('link', { name: 'Paper 7', exact: true }).click();
+  await expect(page).toHaveURL(/#\/review\/ws-tensile-new-run-[0-9a-f]{6}\/paper\/7$/);
   expect(errors).toEqual([]);
 });
 
