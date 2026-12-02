@@ -336,8 +336,8 @@ export default function SchemaEditor({ schemaId }) {
                 </div>
                 <button type="button" className="sc-textlink" style={{ height: 36, padding: '0 4px', textDecoration: 'none' }} onClick={() => setPreview((p) => !p)}>{preview ? 'Hide table preview' : 'Show table preview'}</button>
               </div>
-              <div style={{ overflowX: 'auto' }}><div style={{ minWidth: 640 }}>
-                <div className="c-grid-head" style={{ gridTemplateColumns: COLS, padding: '10px 108px 10px 60px' }}>
+              <div role="region" aria-label="Groups and fields list" tabIndex={0} style={{ overflow: 'auto', maxHeight: 'max(420px, calc(100vh - 240px))' }}><div style={{ minWidth: 640 }}>
+                <div className="c-grid-head" style={{ gridTemplateColumns: COLS, padding: '10px 108px 10px 60px', position: 'sticky', top: 0, zIndex: 2, background: '#FFFFFF' }}>
                   <span>Field</span><span>Type</span><span>Unit or values</span><span>Description</span>
                 </div>
                 {content.groups.map((g, gi) => {
