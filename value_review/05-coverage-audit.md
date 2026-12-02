@@ -332,6 +332,7 @@ no real key or provider is used.
 | AC-X08 to AC-X10 | `test_extraction_launch.py` (pause, resume, cancel; failure and retry; restart) | Covered |
 | AC-X11, AC-X14 | `test_extraction_runs.py` (locked), `test_extraction_launch.py` (delete refused with a Review version, else folder gone) | Covered |
 | AC-X12 | `test_extraction_launch.py` (reviewed papers never queued) | Covered |
+| AC-X17 (BR-X13) | e2e "first workflow: a new run…" (steps closed and opened in order) | Covered |
 | AC-X13, AC-X16 | `test_extraction_launch.py` (actual cost, spending, estimate, unknown price) | Covered |
 | AC-X15 | `test_extraction_results.py` (exact, other page, not found) | Covered |
 | Model calls | `test_extraction_models.py` (both providers, headers, schema, every failure and whether it is retried) | Covered on the fake |

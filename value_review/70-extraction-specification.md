@@ -49,6 +49,10 @@ papers before paying for the whole set, follows the run, and reviews the results
   is kept as returned (Data 1).
 - **BR-X12** · Each value carries its page and a quoted text; the service places its box where it finds the text in
   the PDF, and leaves the value without a box otherwise (rule 13).
+- **BR-X13** · The steps of a draft run open in order: Prompt once the Setup can run (model and key without a problem),
+  Test once a prompt version is saved, Launch once a test of that version is done. Changing the prompt text or saving a
+  new version voids the test, so Test must be run again. A step that is not open shows why. A launched run keeps all
+  four steps open, to read.
 
 ## Acceptance criteria
 
@@ -70,6 +74,7 @@ papers before paying for the whole set, follows the run, and reviews the results
 | AC-X14 | A run with a reviewed paper | Delete | 409; without, the run and its results folder are gone |
 | AC-X15 | A value whose quote is on its page | Results written | Evidence on that page with a box; a quote not found has no box |
 | AC-X16 | An OpenAI model | Estimate | Cost unknown, and the key's limit cannot be checked |
+| AC-X17 | A new draft run | Look at the steps | Test and Launch are closed, Prompt is open; after saving a prompt Test opens; after a test Launch opens |
 
 ## Constraints and references
 

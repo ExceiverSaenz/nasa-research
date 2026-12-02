@@ -29,6 +29,13 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   await expect(setup).toContainText('results\\tensile\\new-run\\');
   await setup.getByLabel('Run name').fill('Opus test');
   await expect.poll(async () => (await server.api('/extraction/runs')).runs[0].name).toBe('Opus test');
+  // each step opens once the ones before it are done (BR-X13)
+  const tab = (name) => page.getByRole('tab', { name });
+  await expect(tab(/Prompt/)).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(tab(/Test/)).toHaveAttribute('aria-disabled', 'true');
+  await expect(tab(/Launch/)).toHaveAttribute('aria-disabled', 'true');
+  await tab(/Test/).click({ force: true });
+  await expect(setup).toBeVisible();   // still on Setup
   await setup.getByRole('button', { name: 'Next: design the prompt' }).click();
 
   // Prompt: written by the run's model from the System prompt and the schema, saved as v1
@@ -37,6 +44,8 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   await expect(page.getByRole('status').filter({ hasText: 'The model wrote the prompt.' })).toBeVisible();
   await page.getByRole('region', { name: 'Prompt' }).getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved prompt v1.' })).toBeVisible();
+  await expect(tab(/Test/)).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(tab(/Launch/)).toHaveAttribute('aria-disabled', 'true');   // not tested yet
   const runs = (await server.api('/extraction/runs')).runs;
   const prompt = await server.api(`/extraction/runs/${runs[0].id}/prompt`);
   expect(prompt.text).toContain('(`yield_strength`)');
@@ -48,6 +57,7 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   await page.getByRole('button', { name: 'Run test on 1 paper' }).click();
   const results = page.getByRole('region', { name: 'Test results' });
   await expect(results).toContainText('710 ± 25 MPa', { timeout: 30000 });   // the first call loads the SDK
+  await expect(tab(/Launch/)).not.toHaveAttribute('aria-disabled', 'true');
   await results.getByRole('button', { name: 'Show p. 1 of the PDF' }).first().click();
   await expect(page.getByRole('dialog').getByRole('img', { name: /Page 1 of/ })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
