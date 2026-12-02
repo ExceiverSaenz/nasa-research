@@ -313,6 +313,7 @@ permissions are those of the user profile folder.
 | AC-W07 A removed run | workspace `test_a_removed_run_keeps_its_reviews` | Covered |
 | AC-W08 A pair on a run | workspace `test_a_folder_pair_on_a_run_keeps_it` | Covered |
 | AC-W09 Settings | e2e "settings: the workspace folder…" | Covered |
+| AC-W10, AC-W11 (BR-W08) | `test_uploaded_pdfs_are_numbered…`, `test_numbering_continues…`, `test_upload_is_refused…`; e2e "settings: upload PDFs…" | Covered |
 | BR-W03, BR-W07 | `test_ids_are_stable_and_distinct`, `test_the_default_pair_is_hidden…`, `test_a_tampered_record_is_ignored` | Covered |
 
 Gaps: a load of many large papers is synchronous and shows only "Loading new papers…"; the "Another load is running"

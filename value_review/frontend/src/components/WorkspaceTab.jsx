@@ -14,7 +14,39 @@ export default function WorkspaceTab({ pairs }) {
   const [ws, setWs] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api.scanWorkspace().then(setWs).catch((e) => setError(e.message)); }, []);
+  const [target, setTarget] = useState('');
+  const [files, setFiles] = useState([]);
+  const [sending, setSending] = useState(false);
+  const [report, setReport] = useState([]);
+  const [drag, setDrag] = useState(false);
   const shownPairs = (pairs || []).filter((p) => !(ws && ws.hidden_pairs.includes(p.id)));
+
+  // The PDFs chosen or dropped; anything that is not a PDF is left out.
+  function pick(list) {
+    setFiles(Array.from(list || []).filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'));
+    setReport([]);
+  }
+
+  // One request per PDF, in order; the list is read again at the end so the new papers show in the sets below.
+  async function upload() {
+    const set = target.trim();
+    setSending(true);
+    setReport([]);
+    const rows = [];
+    for (const file of files) {
+      try {
+        const got = await api.uploadPaper(set, file);
+        rows.push({ name: file.name, ok: true, text: `saved as paper ${got.paper}` });
+      } catch (e) {
+        rows.push({ name: file.name, ok: false, text: e.message });
+      }
+      setReport([...rows]);
+    }
+    setFiles([]);
+    try { setWs(await api.workspace()); } catch (e) { /* the list stays as it was */ }
+    setSending(false);
+  }
+  const ready = ws && ws.configured && ws.found && target.trim() && files.length > 0 && !sending;
 
   return (
     <section aria-label="Workspace" className="st-card">
@@ -38,6 +70,38 @@ export default function WorkspaceTab({ pairs }) {
           <span className="c-mono">results\</span><span className="st-muted">One subfolder per paper set, and inside it one per run.</span>
         </div>
       </div>
+      {ws && ws.configured && ws.found && (
+        <div className="st-pad" style={{ gap: 10, borderBottom: '1px solid #E3E8EF' }} role="group" aria-label="Add papers">
+          <div><h3 className="st-h3">Add papers</h3><span className="st-muted">Upload PDFs into a paper set. They are saved in papers\&lt;set&gt;\ as paper 1, 2, 3… after the ones already there; none is replaced.</span></div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 220px' }}>
+              <label htmlFor="up-set" style={{ fontWeight: 600 }}>Paper set</label>
+              <input id="up-set" className="st-input" list="up-sets" maxLength={80} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Choose a set or type a new name" disabled={sending} />
+              <datalist id="up-sets">{ws.sets.map((x) => <option key={x.name} value={x.name} />)}</datalist>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '2 1 320px' }}>
+              <span style={{ fontWeight: 600 }}>PDF files</span>
+              <div className={`up-drop${drag ? ' over' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); if (!sending) setDrag(true); }} onDragLeave={() => setDrag(false)}
+                onDrop={(e) => { e.preventDefault(); setDrag(false); if (!sending) pick(e.dataTransfer.files); }}>
+                <input id="up-files" className="sr-only" type="file" accept="application/pdf,.pdf" multiple disabled={sending} aria-label="PDF files"
+                  onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
+                <label htmlFor="up-files" className="up-pick">Choose PDFs</label>
+                <span className="up-names" title={files.map((f) => f.name).join(', ')}>
+                  {files.length === 0 ? 'or drop them here' : files.length === 1 ? files[0].name : `${files.length} PDFs: ${files.map((f) => f.name).join(', ')}`}
+                </span>
+                {files.length > 0 && !sending && <button type="button" className="up-clear" aria-label="Clear the chosen files" onClick={() => setFiles([])}>×</button>}
+              </div>
+            </div>
+            <button type="button" className="st-save" disabled={!ready} onClick={upload}>{sending ? 'Uploading…' : `Upload${files.length ? ` ${files.length} PDF${files.length === 1 ? '' : 's'}` : ''}`}</button>
+          </div>
+          {report.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} aria-label="Upload results">
+              {report.map((r, i) => <li key={`${i}-${r.name}`} style={{ color: r.ok ? '#17703A' : '#B42318' }}>{r.name}: {r.text}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       <div className="st-pad" style={{ gap: 8 }}>
         <h3 className="st-h3">Paper sets found</h3>
         {ws && ws.sets.length === 0 && ws.missing.length === 0 && <span style={SMALL}>No paper sets found in the workspace.</span>}
