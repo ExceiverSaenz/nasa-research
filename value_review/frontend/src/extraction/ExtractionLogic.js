@@ -139,7 +139,7 @@ export default class ExtractionLogic extends DCLogic {
     try {
       const v = await api.saveRunPrompt(st.runId, st.prompt.n, { text: st.instr, system_prompt_version: st.genSys || st.prompt.system_prompt_version || undefined });
       await this.refresh(true);
-      this.setState({ toast: `Saved prompt v${v.n}.` });
+      this.setState({ test: null, toast: `Saved prompt v${v.n}.` });
     } catch (e) {
       this.fail(e.code === 'version_conflict' ? new Error(`Another tab saved this prompt as v${e.details.current}. Your text is still here: save again to make it v${e.details.current + 1}.`) : e);
       if (e.code === 'version_conflict') this.setState({ prompt: { ...st.prompt, n: e.details.current } });
@@ -290,10 +290,19 @@ export default class ExtractionLogic extends DCLogic {
     const tested = !!st.test && st.test.status === 'done';
     const launchState = r.status === 'running' || r.status === 'paused' ? 'active' : (['complete', 'cancelled'].includes(r.status) && !st.again ? 'done' : 'idle');
     const doneStep = { setup: !blocked, prompt: st.prompt.n > 0 && !st.promptDirty, test: tested, launch: r.status === 'complete' };
+    // A step opens once the ones before it are done (BR-X13). A run that was launched keeps every step open to read.
+    const started = r.status !== 'draft';
+    const need = {
+      setup: '',
+      prompt: doneStep.setup || started ? '' : 'Finish the Setup first: choose a model and a key that can run.',
+      test: started || (doneStep.setup && doneStep.prompt) ? '' : (doneStep.setup ? 'Save the prompt first.' : 'Finish the Setup first.'),
+      launch: started || (doneStep.setup && doneStep.prompt && doneStep.test) ? '' : (doneStep.prompt ? 'Test the prompt on a few papers first.' : 'Save the prompt and test it first.'),
+    };
     const tabs = order.map((k, i) => {
       const on = st.tab === k;
       return {
-        label: labels[k], n: doneStep[k] && !on ? '✓' : String(i + 1), sel: String(on), pick: () => this.setState({ tab: k, menu: null }),
+        label: labels[k], n: doneStep[k] && !on ? '✓' : String(i + 1), sel: String(on), pick: () => { if (!need[k]) this.setState({ tab: k, menu: null }); },
+        off: !!need[k], hint: need[k], op: need[k] ? 0.5 : 1,
         line: on ? '#0B3D91' : 'transparent', color: on ? '#071B3F' : '#3B4557', weight: on ? 600 : 500,
         badge: on ? 'background:#0B3D91;color:#FFFFFF' : (doneStep[k] ? 'background:#DDF3E4;color:#17703A' : 'background:#E3E8EF;color:#3B4557'),
       };
@@ -402,13 +411,14 @@ export default class ExtractionLogic extends DCLogic {
       writing, writeOff, writeOp: writeOff ? 0.5 : 1, writeWhy: writeProblem ? writeProblem.message : '', writeBlocked: !!writeProblem,
       writeLabel: writing ? 'Writing the prompt…' : 'Write the prompt', rewriteLabel: writing ? 'Writing the prompt…' : 'Write it again from the schema',
       regenLabel: writing ? 'Writing…' : 'Regenerate',
-      onInstr: (e) => this.setState({ instr: e.target.value, promptDirty: true }),
+      onInstr: (e) => this.setState({ instr: e.target.value, promptDirty: true, test: null }),
       mdBlocks: mdBlocks(st.instr), mdEmpty: !st.instr.trim(),
       promptOpen: hasPrompt && st.promptOpen && st.tab === 'prompt',
       openPrompt: () => this.setState({ promptOpen: true }), closePrompt: () => this.setState({ promptOpen: false }),
       backdropClose: (e) => { if (e && e.target === e.currentTarget) this.setState({ promptOpen: false }); },
       promptStats: `${st.instr.split('\n').length} lines · ${st.instr.trim() ? st.instr.trim().split(/\s+/).length : 0} words · click to open`,
-      toTest: () => this.setState({ tab: 'test', testSel: nTest ? st.testSel : (st.papers[0] ? { [st.papers[0].paper]: true } : {}) }),
+      testOff: !!need.test, testOp: need.test ? 0.5 : 1, testHint: need.test,
+      toTest: () => need.test || this.setState({ tab: 'test', testSel: nTest ? st.testSel : (st.papers[0] ? { [st.papers[0].paper]: true } : {}) }),
       openHistory: () => { this.setState({ dlg: { t: 'history' }, hmode: 'compare' }); const first = st.pvers[1] || st.pvers[0]; this.pickVersion(first ? first.n : null); },
       noHistory: st.pvers.length === 0, historyOp: st.pvers.length === 0 ? 0.5 : 1,
       ...this.history(locked),
