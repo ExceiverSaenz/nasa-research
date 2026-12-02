@@ -83,6 +83,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
   - Keep-as-is features (and features with no decision) are exported as reviewed.
   - The values left out are counted (to validate or not normalized, outdated, rejected).
   - The CSV has one column per output field (`<feature> · <field>`) plus `<feature> · unit`, with the Settings separator and encoding.
+    A column that is empty in every row is left out (paper and record always stay); with no rows, every column is listed.
 - **BR-N10 · Try.** "Try on 10 values" calls the model on up to 10 reviewed values with the current, unsaved rule. Nothing is written except the key's spending.
 
 ## Acceptance criteria
@@ -99,7 +100,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 | AC-N08 | apply.json says running, no worker alive (a restart) | Read the apply state; resume | Paused, the feature queued; resuming normalizes it once |
 | AC-N09 | Normalized values | Save a new rule version, or submit the paper again in Review | Outdated; validating → 409 `value_outdated`; the estimate counts them; Apply again redoes them |
 | AC-N10 | A value to validate | Reject without a reason; then mark Unsure | 422 `reason_required`; Unsure with by = profile name |
-| AC-N11 | Validated, outdated and rejected values | Results; download the CSV | Only validated cells are filled; left-out counts; separator and encoding from Settings |
+| AC-N11 | Validated, outdated and rejected values | Results; download the CSV | Only validated cells are filled; left-out counts; separator and encoding from Settings; no column of the CSV is empty in every row |
 | AC-N12 | A rule text | Try on 10 values | Results shown; no rule or value file written |
 | AC-N13 | Any Normalize action | — | Review's version files and the originals are byte-identical before and after |
 
