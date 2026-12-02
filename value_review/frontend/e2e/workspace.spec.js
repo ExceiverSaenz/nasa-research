@@ -48,3 +48,20 @@ test('settings: the workspace folder, its sets and runs; a new run appears when 
   await page.goto('/#/review');
   await expect(page.getByRole('button', { name: /new-run/ })).toContainText('1 of 3');
 });
+
+test('settings: upload PDFs into a new paper set, numbered one after another (AC-W10)', async ({ page, server }) => {
+  await page.goto('/#/settings/workspace');
+  const card = page.getByRole('region', { name: 'Workspace' });
+  const pdf = (name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+  await card.getByRole('combobox', { name: 'Paper set' }).fill('uploaded');
+  await card.getByLabel('PDF files').setInputFiles([pdf('Smith 2020.pdf'), pdf('Lee 2021.pdf')]);
+  await card.getByRole('button', { name: 'Upload 2 PDFs' }).click();
+  const results = card.getByRole('list', { name: 'Upload results' });
+  await expect(results).toContainText('Smith 2020.pdf: saved as paper 1');
+  await expect(results).toContainText('Lee 2021.pdf: saved as paper 2');
+  await expect(card.getByRole('group', { name: 'Paper set uploaded' })).toContainText('2 PDFs');
+  expect(fs.readdirSync(path.join(server.root, 'workspace', 'papers', 'uploaded')).sort()).toEqual(['1.pdf', '2.pdf']);
+  await card.getByLabel('PDF files').setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') });
+  await card.getByRole('button', { name: 'Upload 1 PDF' }).click();
+  await expect(results).toContainText('notes.pdf: This file is not a PDF.');
+});

@@ -12,9 +12,10 @@ holds without any setup, shows it in Settings, and opens each run in Review, bes
 ## Scope
 
 - **In scope** · The root set at startup; finding sets and runs; loading new papers when Review or Settings › Workspace
-  opens; reviewing a run (drafts, versions, downloads); showing counts and problems.
-- **Out of scope** · Writing into the workspace (Extraction), copying or moving data into it, the rows of PDFs without
-  results in the papers table (PEND-02), typing the root in the page.
+  opens; reviewing a run (drafts, versions, downloads); showing counts and problems; uploading PDFs into a paper set
+  from Settings › Workspace (ADR-038).
+- **Out of scope** · Writing results into the workspace (Extraction), copying or moving other data into it, deleting or
+  renaming uploaded papers, the rows of PDFs without results in the papers table (PEND-02), typing the root in the page.
 
 ## Business rules
 
@@ -28,9 +29,14 @@ holds without any setup, shows it in Settings, and opens each run in Review, bes
 - **BR-W05** · Loading only adds originals; an existing original is never changed (as OP-12). Only papers with both a
   result and a PDF are loaded.
 - **BR-W06** · The tool reads the workspace and writes only the results of runs made in Extraction, under
-  `results/<set>/<run>/` (ADR-028); `papers/` is never written.
+  `results/<set>/<run>/` (ADR-028), and the PDFs the expert uploads, under `papers/<set>/` (BR-W08). It never changes or
+  removes a PDF already there.
 - **BR-W07** · The default folder pair is not shown when its folders are missing, it has no data, and the workspace has
   runs.
+- **BR-W08** · Settings › Workspace can add PDFs to an existing or new paper set. Each file is saved as
+  `papers/<set>/<n>.pdf`, where n is one more than the largest number already in the set (a result file is named by
+  that number). A file must start with `%PDF-` and be at most 100 MB; the set name cannot be empty, start with "." or
+  contain a slash, and has at most 80 characters. The original file name is not kept.
 
 ## Acceptance criteria
 
@@ -45,6 +51,8 @@ holds without any setup, shows it in Settings, and opens each run in Review, bes
 | AC-W07 | A loaded run whose folder is removed | Load | Listed as missing, "Folders not found"; its versions stay |
 | AC-W08 | A folder pair on a run's folders | Load | One extraction, the pair's |
 | AC-W09 | Settings › Workspace | Open | The real folder (read only), its sets, runs and problems; no sample data, no Save |
+| AC-W10 | A set with papers 7 and 9, or a new set | Upload PDFs | Saved as 10, 11… (or 1, 2…); none replaced; the set shows the new count |
+| AC-W11 | A name with a slash or a dot first, a file that is not a PDF or too large, or no workspace | Upload | Refused with its reason (400, 413, 409); nothing written |
 
 ## Consequence to know
 
