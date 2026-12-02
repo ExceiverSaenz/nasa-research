@@ -320,3 +320,6 @@ select.st-input { padding: 0 10px; }
 /* Boards on sample data (Extraction, Normalize) */
 .board-note { max-width: 1376px; margin: 16px auto 0; padding: 0 32px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--c-ink-3); }
 .dc-board > div { min-height: auto !important; }
+
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

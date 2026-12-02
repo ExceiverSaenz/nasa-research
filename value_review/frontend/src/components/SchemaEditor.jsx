@@ -314,7 +314,7 @@ export default function SchemaEditor({ schemaId }) {
         {(total > 0 || content.groups.length > 0) && <>
           {preview && (
             <section aria-label="Table preview" className="c-card">
-              <div style={{ overflowX: 'auto' }}>
+              <div className="no-scrollbar" style={{ overflowX: 'auto' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: `repeat(${total + 1}, 132px)`, width: 'max-content', minWidth: '100%' }}>
                   <div style={{ gridRow: 'span 2', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '6px 12px', background: '#F7F9FC', borderRight: '1px solid #D5DBE5', borderBottom: '1px solid #E3E8EF', fontSize: 13 }}>
                     <b>Reference</b><span style={{ fontSize: 12, color: '#4A5568' }}>automatic</span></div>
@@ -336,7 +336,7 @@ export default function SchemaEditor({ schemaId }) {
                 </div>
                 <button type="button" className="sc-textlink" style={{ height: 36, padding: '0 4px', textDecoration: 'none' }} onClick={() => setPreview((p) => !p)}>{preview ? 'Hide table preview' : 'Show table preview'}</button>
               </div>
-              <div role="region" aria-label="Groups and fields list" tabIndex={0} style={{ overflow: 'auto', maxHeight: 'max(420px, calc(100vh - 240px))' }}><div style={{ minWidth: 640 }}>
+              <div role="region" aria-label="Groups and fields list" tabIndex={0} className="no-scrollbar" style={{ overflow: 'auto', maxHeight: 'max(420px, calc(100vh - 240px))' }}><div style={{ minWidth: 640 }}>
                 <div className="c-grid-head" style={{ gridTemplateColumns: COLS, padding: '10px 108px 10px 60px', position: 'sticky', top: 0, zIndex: 2, background: '#FFFFFF' }}>
                   <span>Field</span><span>Type</span><span>Unit or values</span><span>Description</span>
                 </div>
