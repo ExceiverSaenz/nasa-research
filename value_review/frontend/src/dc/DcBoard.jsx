@@ -21,7 +21,7 @@ const RENAME = { class: 'className', for: 'htmlFor', tabindex: 'tabIndex', reado
   autocomplete: 'autoComplete', spellcheck: 'spellCheck', colspan: 'colSpan', rowspan: 'rowSpan', autofocus: 'autoFocus', viewbox: 'viewBox',
   'accept-charset': 'acceptCharset', enterkeyhint: 'enterKeyHint', inputmode: 'inputMode' };
 const EVENTS = { onclick: 'onClick', oninput: 'onChange', onchange: 'onChange', ondoubleclick: 'onDoubleClick', ondblclick: 'onDoubleClick',
-  onpointerdown: 'onPointerDown', onpointermove: 'onPointerMove', onpointerup: 'onPointerUp', onkeydown: 'onKeyDown', onkeyup: 'onKeyUp',
+  onpointerdown: 'onPointerDown', onpointermove: 'onPointerMove', onpointerup: 'onPointerUp', onpointercancel: 'onPointerCancel', onclickcapture: 'onClickCapture', onkeydown: 'onKeyDown', onkeyup: 'onKeyUp',
   onfocus: 'onFocus', onblur: 'onBlur', onmousedown: 'onMouseDown', onmouseup: 'onMouseUp', onsubmit: 'onSubmit', ondragstart: 'onDragStart',
   ondragover: 'onDragOver', ondrop: 'onDrop', ondragend: 'onDragEnd', onwheel: 'onWheel', onscroll: 'onScroll' };
 const WHOLE = /^\{\{\s*([A-Za-z_$][\w$.]*)\s*\}\}$/;

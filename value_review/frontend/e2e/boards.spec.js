@@ -48,6 +48,20 @@ test('Normalize: a rule drafted, saved, applied, validated and downloaded', asyn
   await expect(page).toHaveURL(/#\/normalize\/default\/validate$/);
   await expect(page.getByRole('heading', { name: 'Yield strength', level: 2 })).toBeVisible();
   await expect(page.getByText('Case: Value ± uncertainty → split into value and uncertainty')).toBeVisible();
+  // the list of features scrolls by itself, with no bars, and can be dragged with the mouse
+  const features = page.getByRole('navigation', { name: 'Features to validate' });
+  expect(await features.evaluate((el) => { const s = getComputedStyle(el); return [s.overflowY, s.scrollbarWidth]; })).toEqual(['auto', 'none']);
+  await features.evaluate((el) => { el.style.maxHeight = '90px'; });   // a short list does not overflow: make it
+  const at = await features.boundingBox();
+  await page.mouse.move(at.x + 120, at.y + 70);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 120, at.y + 20, { steps: 6 });
+  await page.mouse.up();
+  expect(await features.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(page.getByRole('heading', { name: 'Yield strength', level: 2 })).toBeVisible();   // the drag did not open anything else
+  // the values table scrolls by itself too, with no bars
+  const valuesTable = page.getByRole('region', { name: 'Values to validate' });
+  expect(await valuesTable.evaluate((el) => { const s = getComputedStyle(el); return [s.overflowY, s.maxHeight !== 'none', s.scrollbarWidth]; })).toEqual(['auto', true, 'none']);
   await page.getByRole('button', { name: /^Reject/ }).click();
   await page.getByRole('button', { name: 'Wrong conversion' }).click();
   await expect(page.getByText('Rejected: Wrong conversion.')).toBeVisible();
