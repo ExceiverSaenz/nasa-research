@@ -654,9 +654,7 @@ def install_normalize(app, ctx: NormalizeContext):
                 header += [f'{col["label"]} · {name}' for name in col['fields']] + [f'{col["label"]} · unit']
             else:
                 header.append(col['label'] + (f' ({col["unit"]})' if col['unit'] else ''))
-        buf = io.StringIO()
-        writer = csv.writer(buf, delimiter=DELIMITERS[settings['csv_delimiter']], lineterminator='\r\n')
-        writer.writerow(header)
+        lines = []
         for r in rows:
             line = [r['paper'], r['record']]
             for col, x in zip(columns, r['cells'], strict=True):
@@ -669,7 +667,14 @@ def install_normalize(app, ctx: NormalizeContext):
                     line.append('')
                 else:
                     line.append('; '.join(p[1] for p in ok))
-            writer.writerow([cell(v) for v in line])
+            lines.append([cell(v) for v in line])
+        # a column that is empty in every row says nothing: leave it out (BR-N09); paper and record stay
+        keep = [i for i in range(len(header)) if i < 2 or not lines or any(line[i] != '' for line in lines)]
+        buf = io.StringIO()
+        writer = csv.writer(buf, delimiter=DELIMITERS[settings['csv_delimiter']], lineterminator='\r\n')
+        writer.writerow([header[i] for i in keep])
+        for line in lines:
+            writer.writerow([line[i] for i in keep])
         name = f'normalized-{pairs.slug(sid) or "extraction"}.csv'
         return Response(_text(buf.getvalue(), settings['csv_encoding']), media_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': f'attachment; filename="{name}"'})

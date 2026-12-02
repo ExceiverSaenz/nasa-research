@@ -368,7 +368,7 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-N08 restart → paused → resume | `test_pause_and_restart_resume` | Covered (pause during a live batch: by hand) |
 | AC-N09 Outdated after a rule or a review | `test_outdated_after_a_new_rule_or_a_new_review` | Covered |
 | AC-N10 reject needs a reason | `test_first_workflow`; e2e boards | Covered |
-| AC-N11 results and CSV | `test_first_workflow`; `test_keep_as_is_exports_the_reviewed_value`; e2e boards | Covered |
+| AC-N11 results and CSV (no always-empty column) | `test_first_workflow`; `test_keep_as_is_exports_the_reviewed_value`; e2e boards | Covered |
 | AC-N12 try writes nothing | `test_try_writes_nothing` | Covered |
 | AC-N13 Review files untouched | `test_first_workflow` (digest before and after) | Covered |
 

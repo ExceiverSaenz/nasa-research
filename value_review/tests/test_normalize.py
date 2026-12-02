@@ -155,8 +155,11 @@ class Service(ExtractionBase):
         self.c.put('/api/v1/settings', json={'csv_delimiter': ';', 'csv_encoding': 'utf8'})
         csv_text = self.c.get(f'{API}/{SID}/results.csv').content.decode('utf-8')
         header = csv_text.splitlines()[0]
-        self.assertIn('Yield strength · Value;Yield strength · Uncertainty (±);', header)
-        self.assertIn(';710;25;', csv_text)
+        self.assertEqual(header.split(';'), ['paper', 'record', 'Al content', 'Yield strength · Value', 'Yield strength · Uncertainty (±)', 'Yield strength · unit'])
+        self.assertNotIn('Lower and upper bound', header)   # empty in every row: left out (BR-N09)
+        self.assertNotIn('Qualifier', header)
+        self.assertIn(';710;25;MPa', csv_text)
+        self.assertTrue(all(len(line.split(';')) == 6 for line in csv_text.splitlines() if line))   # every row has the columns of the header
         self.assertEqual(digest(self.review / 'versions') | digest(self.data / 'originals'), before)   # AC-N13
 
     def test_rule_versions_conflict_and_restore(self):   # AC-N04
