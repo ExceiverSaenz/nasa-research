@@ -96,6 +96,24 @@ export const api = {
   // The workspace folder (62-workspace-interface-contract.md): GET looks, scan also loads what is new.
   workspace: async () => (await request('/workspace')).data,
   scanWorkspace: async () => (await request('/workspace/scan', { method: 'POST' })).data,
+  // One PDF into papers/<set>/, saved as the next numbered paper (OP-W03). The body is the file itself.
+  uploadPaper: async (set, file) => {
+    let res;
+    try {
+      res = await fetch(`${BASE}/workspace/sets/${encodeURIComponent(set)}/papers?filename=${encodeURIComponent(file.name)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
+    } catch (e) {
+      throw new ApiError(0, 'network', 'The review service is not reachable. Is it still running?');
+    }
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!res.ok) {
+      const err = (data && data.error) || {};
+      throw new ApiError(res.status, err.code || 'internal', err.message || `Request failed (${res.status})`, err.details);
+    }
+    return data;
+  },
 
   // Extraction (72-extraction-interface-contract.md): runs, their prompt, tests and launches.
   extractionSets: async () => (await request('/extraction/sets')).data,

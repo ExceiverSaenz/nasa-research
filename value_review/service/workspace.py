@@ -8,16 +8,23 @@ workspace. Loading only adds originals (BR-W05).
 """
 import hashlib
 import json
+import threading
 from pathlib import Path
+
+from fastapi import Request
 
 from ..config import RESULT_SUFFIX
 from ..ingest import find_papers, ingest_run
 from ..storage import StorageError, atomic_write_bytes
+from .errors import ApiError
 from . import sources as pairs
 
 PREFIX = 'ws-'
 RECORD = 'source.json'
 PAPERS, RESULTS = 'papers', 'results'
+MAX_PDF_BYTES = 100 * 1024 * 1024   # one uploaded PDF (BR-W08)
+MAX_SET_NAME = 80
+_numbering = threading.Lock()
 
 
 def source_id(set_name, run_name):
@@ -194,8 +201,30 @@ def load_papers(config, set_name, run_name, papers):
     return sid, rows
 
 
+def add_paper(config, set_name, data):
+    """Save one uploaded PDF as the next numbered paper of ``papers/<set>/`` and return its id (BR-W08). Papers are
+    numbered because a result file is named ``<number>-pdf_with_feature_guide.json``; an existing PDF is never replaced."""
+    if config.workspace is None:
+        raise ApiError(409, 'workspace_not_set', 'No workspace folder is set.')
+    if not _safe(set_name) or len(set_name) > MAX_SET_NAME:
+        raise ApiError(400, 'invalid_set', 'The paper set name cannot be empty, start with a dot, or contain a slash.')
+    if len(data) > MAX_PDF_BYTES:
+        raise ApiError(413, 'too_large', f'A PDF can be at most {MAX_PDF_BYTES // (1024 * 1024)} MB.')
+    if not data.startswith(b'%PDF-'):
+        raise ApiError(400, 'not_a_pdf', 'This file is not a PDF.')
+    folder = Path(config.workspace) / PAPERS / set_name
+    with _numbering:
+        try:
+            taken = [int(p.stem) for p in folder.glob('*.pdf') if p.stem.isdigit()] if folder.is_dir() else []
+            paper = str(max(taken, default=0) + 1)
+            atomic_write_bytes(folder / f'{paper}.pdf', data)
+        except (StorageError, OSError) as error:
+            raise ApiError(500, 'storage_error', f'Could not save the PDF: {getattr(error, "strerror", None) or type(error).__name__}.') from None
+    return paper
+
+
 def install_workspace(app, config, settings_now, ingest_lock):
-    """GET /workspace and POST /workspace/scan."""
+    """GET /workspace, POST /workspace/scan and POST /workspace/sets/{set}/papers."""
     def answer(state, running):
         pairs_now = settings_now()['sources']
         has_runs = any(not r['problem'] for s in state['sets'] for r in s['runs'])
@@ -211,6 +240,14 @@ def install_workspace(app, config, settings_now, ingest_lock):
     @app.get('/api/v1/workspace')
     def get_workspace():
         return answer(scan(config, settings_now()['sources']), ingest_lock.locked())
+
+    @app.post('/api/v1/workspace/sets/{set_name}/papers', status_code=201)
+    async def upload_paper(set_name: str, request: Request, filename: str = ''):
+        """OP-W03: the body is the PDF itself."""
+        if int(request.headers.get('content-length') or 0) > MAX_PDF_BYTES:
+            raise ApiError(413, 'too_large', f'A PDF can be at most {MAX_PDF_BYTES // (1024 * 1024)} MB.')
+        paper = add_paper(config, set_name, await request.body())
+        return {'set': set_name, 'paper': paper, 'filename': filename}
 
     @app.post('/api/v1/workspace/scan')
     def scan_workspace():

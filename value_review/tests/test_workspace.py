@@ -201,6 +201,40 @@ class Workspace(Base):
         record.write_text(json.dumps({'set': '..', 'run': '..'}), encoding='utf-8')
         self.assertEqual(c.get(f'/api/v1/sources/{sid}/papers').status_code, 404)
 
+    def upload(self, client, set_name, data, name='a.pdf'):
+        return client.post(f'{API}/sets/{set_name}/papers', params={'filename': name}, content=data)
+
+    def test_uploaded_pdfs_are_numbered_and_a_new_set_is_made(self):   # AC-W10
+        pdf = self.pdf.read_bytes()
+        c = self.app()
+        first = self.upload(c, 'new set', pdf, 'Smith 2020.pdf')
+        self.assertEqual((first.status_code, first.json()), (201, {'set': 'new set', 'paper': '1', 'filename': 'Smith 2020.pdf'}))
+        self.assertEqual(self.upload(c, 'new set', pdf).json()['paper'], '2')
+        self.assertEqual(sorted(p.name for p in (self.root / 'papers' / 'new set').iterdir()), ['1.pdf', '2.pdf'])
+        found = {s['name']: s['pdfs'] for s in c.get(API).json()['sets']}
+        self.assertEqual(found['new set'], 2)
+
+    def test_numbering_continues_after_the_largest_paper_and_never_replaces(self):   # AC-W10
+        self.make(pdfs=('7', '9'))
+        before = (self.papers / '9.pdf').read_bytes()
+        got = self.upload(self.app(), 'tensile', self.pdf.read_bytes())
+        self.assertEqual(got.json()['paper'], '10')
+        self.assertEqual((self.papers / '9.pdf').read_bytes(), before)
+
+    def test_upload_is_refused_when_it_cannot_be_kept(self):   # AC-W11
+        pdf = self.pdf.read_bytes()
+        c = self.app()
+        for set_name in ('.hidden', 'a%5Cb', 'x' * 81):
+            self.assertEqual(self.upload(c, set_name, pdf).status_code, 400, set_name)
+        bad = self.upload(c, 'tensile', b'not a pdf')
+        self.assertEqual((bad.status_code, bad.json()['error']['code']), (400, 'not_a_pdf'))
+        with mock.patch('value_review.service.workspace.MAX_PDF_BYTES', 10):
+            big = self.upload(c, 'tensile', pdf)
+        self.assertEqual((big.status_code, big.json()['error']['code']), (413, 'too_large'))
+        self.assertFalse((self.root / 'papers').exists())
+        none = self.upload(self.client, 'tensile', pdf)
+        self.assertEqual((none.status_code, none.json()['error']['code']), (409, 'workspace_not_set'))
+
 
 if __name__ == '__main__':
     unittest.main()

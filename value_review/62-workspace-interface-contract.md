@@ -24,6 +24,10 @@
 - **`POST /workspace/scan`** → loads the new papers of every run without a problem, then answers like GET with
   `totals: {written, unchanged, changed, failed}`. While another load runs (this one or `POST /ingest`) it answers
   with `running: true` and `totals: null`; without a workspace `totals` is null.
+- **`POST /workspace/sets/{set}/papers?filename=<name>`** (OP-W03) · The body is one PDF (`Content-Type:
+  application/pdf`). It is saved as the next number in `papers/<set>/`, creating the set when new (BR-W08), and answers
+  201 `{set, paper, filename}`; `filename` is only echoed. Errors: 400 `invalid_set` or `not_a_pdf`, 413 `too_large`,
+  409 `workspace_not_set`, 500 `storage_error`. Nothing is scanned: the next GET or scan shows the paper.
 - **Paper routes** · Every `/sources/<id>/…` route of OP-01 to OP-09 and `POST /sources/<id>/ingest` accepts the id of a
   loaded run. `PUT /active-source` and `GET /settings` `sources` are for folder pairs only.
 

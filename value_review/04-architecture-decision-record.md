@@ -1199,3 +1199,38 @@ writer left out; the text stays visible and editable.
 `test_extraction_prompt.py` (one call, its content, spending, the extraction request, refusals and failures); e2e
 `extraction.spec.js`. A run with a real provider is checked by hand.
 
+
+## ADR-038 · PDFs are uploaded from Settings › Workspace and saved as numbered papers
+
+**Status** · Accepted (the user, 2026-12-02)
+**Date** · 2026-12-02
+**Reference** · BR-W06, BR-W08, AC-W10, AC-W11; Settings › Workspace
+
+### Context
+
+Papers reached the tool only by copying PDFs by hand into `papers\<set>\`. The expert asked for a way to upload them
+and chose Settings › Workspace as the place, where the sets and runs are already shown.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| Upload in Settings › Workspace (chosen) | One place for the folder and its contents | The expert leaves Extraction to add papers |
+| Upload in Extraction, beside Paper set | Where the need is noticed | Mixes managing papers with configuring a run |
+| A Papers section | Room for more later | A fifth section that repeats the sets list |
+
+### Decision and rationale
+
+The first. Each PDF is sent in its own request (the body is the file, so no new dependency) and saved as the next
+number in its set, because result files are named by number (`<n>-pdf_with_feature_guide.json`). An existing PDF is never
+replaced, so uploading is safe to repeat. This changes BR-W06: `papers/` was never written; now only new files are added.
+
+### Consequences
+
+- The original file name is not kept; the PDF's own title is what the tool shows.
+- Deleting or renaming uploaded papers stays outside the tool.
+- Uploading the same file twice makes two papers.
+
+### Verification
+
+`test_workspace.py` (numbering, refusals); e2e `workspace.spec.js`.
