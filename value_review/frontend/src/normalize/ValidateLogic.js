@@ -3,6 +3,7 @@
 // saved at once with the profile name as "Modified by".
 import { DCLogic } from '../dc/DcBoard.jsx';
 import { api } from '../lib/api.js';
+import { dragScroll } from '../lib/dragScroll.js';
 import { statusOf } from './common.js';
 
 const LABELS = {
@@ -16,6 +17,7 @@ const chipOff = 'border:1px solid #C6CEDB;background:#FFFFFF;color:#3B4557';
 export default class ValidateLogic extends DCLogic {
   constructor(props) {
     super(props);
+    this.drag = dragScroll();   // drag the list of features with the mouse
     this.state = { sid: props.run || null, data: null, fid: null, vals: null, rule: null, sel: null, filter: 'all',
       asking: false, editing: false, draft: '', toast: '', undo: null, busy: false };
     this.ready = this.load();
@@ -55,9 +57,15 @@ export default class ValidateLogic extends DCLogic {
     this.setState({ busy: true });
     try {
       await api.normValidate(this.state.sid, id, body);
-      this.setState({ busy: false, asking: false, editing: false, toast: '', undo: null, ...extra });
+      this.setState({ busy: false, asking: false, editing: false, toast: '', undo: null, ...extra }, () => this.reveal());
       await this.reload();
     } catch (e) { this.setState({ busy: false }); this.fail(e); }
+  }
+
+  // The selected value may be outside the box that scrolls: bring it into view, the least that is needed.
+  reveal() {
+    const row = document.querySelector('.vrow[aria-pressed="true"]');
+    if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   nextAfter(id) {
@@ -109,6 +117,7 @@ export default class ValidateLogic extends DCLogic {
     const base = {
       ...nav, runSummary: summary, hasData: withValues.length > 0, emptyRun: withValues.length === 0,
       readyNote: notRun.length ? `Features with a rule that has not run yet: ${notRun.map((f) => f.label).join(', ')}. Run them from Rules.` : 'Every feature with a rule has results.',
+      dragDown: this.drag.down, dragMove: this.drag.move, dragUp: this.drag.up, dragCancel: this.drag.cancel, dragClick: this.drag.clickCapture,
       features: withValues.map((f) => {
         const s = statusOf(f), cur = f.field_id === st.fid;
         return { label: f.label, unit: f.unit, done: f.counts.validated + f.counts.rejected, total: f.counts.values,
@@ -136,7 +145,7 @@ export default class ValidateLogic extends DCLogic {
           const [label, dot] = LABELS[shown(v)];
           return { paper: v.paper, record: v.record_labels.join(', ') || '—', raw: v.reviewed, out: v.display || '—', flag: v.flag,
             status: label, dot, selStr: String(st.sel === v.id), rowLook: st.sel === v.id ? 'background:#E6EEFB' : '',
-            pick: () => this.setState({ sel: v.id, asking: false, editing: false }) };
+            pick: () => this.setState({ sel: v.id, asking: false, editing: false }) };   // a click: the row is already in view
         }),
       };
     }).filter((g) => g.rows.length);
