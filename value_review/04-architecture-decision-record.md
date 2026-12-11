@@ -1234,3 +1234,41 @@ replaced, so uploading is safe to repeat. This changes BR-W06: `papers/` was nev
 ### Verification
 
 `test_workspace.py` (numbering, refusals); e2e `workspace.spec.js`.
+
+## ADR-039 · Parsed papers go in their own `parsed\` folder, one free-named run per parsing
+
+**Status** · Accepted (the user, 2026-12-11)
+**Date** · 2026-12-11
+**Reference** · BR-W09, BR-W10, BR-W11, AC-W12, AC-W13, OQ-W02; Settings › Workspace
+
+### Context
+
+MinerU parsing is coming to the tool (today it runs outside it, on Colab). Its output per paper (markdown, layout blocks,
+images) needs a place in the workspace before anything is built. The workspace had two folders: `papers\` for the PDFs
+and `results\` for extractions, which the tool lists as runs.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| A third folder `parsed\<set>\<parse-run>\` (chosen) | Each folder holds one kind of data; nothing existing changes | One more folder to explain |
+| Inside `results\<set>\<run>\`, beside the extraction | Everything of a run together | Parsing is repeated for every extraction; every list of runs must tell two kinds apart |
+| Beside the PDF in `papers\<set>\` | Close to its source | Writes into the originals' folder, which is read only apart from uploads (BR-W06) |
+
+### Decision and rationale
+
+The first. Parsing needs a GPU and is slow, so one parsing feeds many extractions; the extraction records which one it
+read (`"input"` in its `run.json`). A parse run has a free name, like an extraction, so parsing again with another parser,
+variant or version keeps the earlier one. The files are kept as MinerU writes them, with a manifest of sha256 to tell
+when a PDF changed.
+
+### Consequences
+
+- `papers\` and `results\` stay as they are; finding runs (BR-W02) does not look in `parsed\`.
+- Docling or another parser has to be brought to MinerU's form, or this decision revisited.
+- Where parsing runs and which variant stay open (OQ-W02).
+- AGPL: MinerU is not imported by the tool until its license is reviewed; only its output files are read.
+
+### Verification
+
+`test_workspace.py` (AC-W12: a parse run is never listed as an extraction). AC-W13 comes with the parsing feature.
