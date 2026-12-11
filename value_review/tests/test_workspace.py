@@ -1,4 +1,4 @@
-"""Tests of the workspace (62-workspace-interface-contract.md): AC-W01 to AC-W08 and BR-W01 to BR-W07, on temporary
+"""Tests of the workspace (62-workspace-interface-contract.md): AC-W01 to AC-W12 and BR-W01 to BR-W09, on temporary
 folders with synthetic papers."""
 import json
 import shutil
@@ -71,6 +71,18 @@ class Workspace(Base):
         self.assertEqual(self.scan(c)['totals'], {'written': 0, 'unchanged': 2, 'changed': 0, 'failed': 0})
         self.assertEqual(c.get('/api/v1/settings').json()['sources'], c.get('/api/v1/settings').json()['sources'])
         self.assertEqual([s['id'] for s in c.get('/api/v1/settings').json()['sources']], ['default'])   # never a stored pair
+
+    def test_a_parse_run_is_never_an_extraction(self):   # AC-W12, BR-W09
+        self.make('gpt-high')
+        parsed = self.root / 'parsed' / 'tensile' / 'first-mineru'
+        (parsed / '7').mkdir(parents=True)
+        (parsed / 'run.json').write_text('{"parser": "mineru"}', encoding='utf-8')
+        (parsed / '7' / 'markdown.md').write_text('# Paper 7', encoding='utf-8')
+        shutil.copy(self.res, parsed / self.res.name)   # even a result-like file there is not a run
+        body = self.scan(self.app())
+        self.assertEqual([s['name'] for s in body['sets']], ['tensile'])
+        self.assertEqual([r['name'] for r in body['sets'][0]['runs']], ['gpt-high'])
+        self.assertEqual(body['totals']['written'], 1)
 
     def test_ids_are_stable_and_distinct(self):   # BR-W03
         self.assertEqual(workspace.source_id('tensile', 'gpt low'), workspace.source_id('tensile', 'gpt low'))
