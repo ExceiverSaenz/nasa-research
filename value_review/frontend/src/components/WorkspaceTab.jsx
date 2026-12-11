@@ -67,6 +67,7 @@ export default function WorkspaceTab({ pairs }) {
         </>}
         <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 14px' }}>
           <span className="c-mono">papers\</span><span className="st-muted">One subfolder of PDFs per paper set.</span>
+          <span className="c-mono">parsed\</span><span className="st-muted">One subfolder per paper set, and inside it one per parsing run (coming with parsing).</span>
           <span className="c-mono">results\</span><span className="st-muted">One subfolder per paper set, and inside it one per run.</span>
         </div>
       </div>
