@@ -34,7 +34,7 @@ export default function Parsing() {
       <main className="c-page">
         <div className="c-head">
           <h1 className="c-h1">Parsing</h1>
-          <p className="c-lead wide">A parsing run turns the PDFs of a paper set into text, tables and layout blocks. Check here what each run holds, paper by paper. Extraction still reads the whole PDF.</p>
+          <p className="c-lead wide">A parsing run turns the PDFs of a paper set into text, tables and layout blocks. Check here what each run holds, paper by paper. An extraction can read a run instead of the PDFs: choose it in the extraction’s Setup.</p>
         </div>
         {error && <div className="c-error" role="alert">{error}</div>}
         {!state && !error && <p className="c-note" role="status">Looking at the parsing runs…</p>}

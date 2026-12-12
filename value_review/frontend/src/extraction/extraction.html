@@ -103,7 +103,7 @@
 
 <sc-if value="{{locked}}" hint-placeholder-val="{{ false }}">
 <div role="status" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 6px; background: #F2F6FC; border: 1px solid #D5DBE5; color: #3B4557">
-<span style="flex: 1 1 320px">This run has results, so its schema, model, key and prompt are read only. The name can still change. To try something else, make a copy: it starts as a draft with the same set, schema, model and prompt.</span>
+<span style="flex: 1 1 320px">This run has results, so its input, schema, model, key and prompt are read only. The name can still change. To try something else, make a copy: it starts as a draft with the same set, schema, model and prompt.</span>
 <button type="button" onClick="{{makeCopy}}" style="height: 40px; padding: 0 16px; border: 1px solid #0B3D91; border-radius: 6px; background: #FFFFFF; color: #0B3D91; font: inherit; font-size: 14px; font-weight: 600">Make a copy</button>
 </div>
 </sc-if>
@@ -128,7 +128,15 @@
 <select id="rs" value="{{run.setId}}" onChange="{{onSet}}" disabled="{{lock}}" style="height: 40px; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF; color: #101828">
 <sc-for list="{{setOptions}}" as="o" hint-placeholder-count="2"><option value="{{o.id}}">{{o.name}}</option></sc-for>
 </select>
-<span style="font-size: 13px; color: #4A5568">Reads the PDFs in <span style="font-family: 'IBM Plex Mono', monospace">{{run.papersPath}}</span> ({{run.nPdfs}} PDFs). Review shows these same papers.</span>
+<span style="font-size: 13px; color: #4A5568">The PDFs are in <span style="font-family: 'IBM Plex Mono', monospace">{{run.papersPath}}</span> ({{run.nPdfs}} PDFs). Review shows these same papers.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ri" style="font-weight: 600">The model reads</label>
+<select id="ri" value="{{run.input}}" onChange="{{onInput}}" disabled="{{lock}}" style="height: 40px; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF; color: #101828">
+<sc-for list="{{inputOptions}}" as="o" hint-placeholder-count="2"><option value="{{o.id}}">{{o.name}}</option></sc-for>
+</select>
+<span style="font-size: 13px; color: #4A5568">{{inputHelp}} <sc-if value="{{inputParsed}}" hint-placeholder-val="{{ false }}"><a href="{{inputLink}}">See this parsing run</a></sc-if></span>
+<sc-if value="{{hasUnread}}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 12px; border-radius: 6px; background: #FDF3D7; color: #6B4700; font-size: 13px">{{unreadText}}</div></sc-if>
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">
 <label for="rc" style="font-weight: 600">Schema</label>
@@ -260,7 +268,7 @@
 <input type="checkbox" checked="{{p.on}}" disabled="{{p.off}}" onChange="{{p.toggle}}" style="width: 18px; height: 18px; accent-color: #0B3D91">
 <span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; width: 64px">{{p.file}}</span>
 <span style="flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3B4557">{{p.title}}</span>
-<span style="font-size: 12px; color: #4A5568">{{p.pages}} pages</span>
+<span style="font-size: 12px; color: #4A5568">{{p.note}}</span>
 </label>
 </sc-for>
 <div style="padding: 12px 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
@@ -330,6 +338,7 @@
 <dt style="color: #4A5568">Schema</dt><dd style="margin: 0">{{run.schemaName}}</dd>
 <dt style="color: #4A5568">Prompt</dt><dd style="margin: 0">{{promptLabel}}</dd>
 <dt style="color: #4A5568">System prompt</dt><dd style="margin: 0">{{sysLabel}}</dd>
+<dt style="color: #4A5568">Reads</dt><dd style="margin: 0">{{inputLabel}}</dd>
 <dt style="color: #4A5568">Model</dt><dd style="margin: 0">{{run.modelName}}</dd>
 <dt style="color: #4A5568">API key</dt><dd style="margin: 0">{{keyName}}</dd>
 <dt style="color: #4A5568">Papers</dt><dd style="margin: 0">{{nTargets}} selected</dd>

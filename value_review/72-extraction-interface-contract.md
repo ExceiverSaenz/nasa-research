@@ -10,16 +10,19 @@
 
 ## Runs (OP-X01) and sets (OP-X02)
 
-- `GET /extraction/sets` → `{configured, found, problems, sets: [{name, pdfs, has_papers, runs, tool_runs}]}`.
+- `GET /extraction/sets` → `{configured, found, problems, sets: [{name, pdfs, has_papers, runs, tool_runs,
+  parsing: [{name, ready, stale}]}]}`.
 - `GET /extraction/runs` → `{runs, problems}`, newest first; `POST /extraction/runs` `{name, set, schema_id,
-  schema_version, model?, key_id?}` → 201 draft (without `key_id`, the model's provider default key);
+  schema_version, model?, key_id?, input?}` → 201 draft (without `key_id`, the model's provider default key);
   `GET | PATCH | DELETE /extraction/runs/<id>`; `POST …/copy` → 201 draft "Copy of …".
-- A run: `{id, name, set, folder, schema_ref, model, key_id, status draft|running|paused|complete|cancelled, created_at,
+- `input` is `pdf` (the default) or `parsed/<parsing run>`, a parsing run of the same set; else 400 or 422
+  `parsing_not_found`.
+- A run: `{id, name, set, folder, schema_ref, model, key_id, input, status draft|running|paused|complete|cancelled, created_at,
   created_by, launched_at, finished_at, prompt_version, system_prompt_version, copied_from, schema_name, results_folder,
   review_id, locked, blocked: [{code, message}], counts: {queued, extracting, done, failed}, actual: {usd, seconds}}`.
-- `blocked` codes: `no_workspace`, `set_not_found`, `schema_not_found`, `no_model`, `model_unavailable`,
+- `blocked` codes: `no_workspace`, `set_not_found`, `parsing_not_found`, `nothing_parsed`, `schema_not_found`, `no_model`, `model_unavailable`,
   `provider_pending`, `no_key`, `key_not_found`, `key_wrong_provider`, `key_at_limit`.
-- PATCH: `name` always; `set`, `schema_id`, `schema_version`, `model`, `key_id` only for a draft, else 409
+- PATCH: `name` always; `set` (returns `input` to `pdf`), `input`, `schema_id`, `schema_version`, `model`, `key_id` only for a draft, else 409
   `run_locked`. A new model of another provider takes that provider's default key. The folder never changes.
 - DELETE: 409 `run_running` (running or paused), 409 `run_reviewed` `{papers}`; otherwise the run, its results folder
   and its data in the tool are deleted.
@@ -40,14 +43,15 @@ Saves on a launched run: 409 `run_locked`. Stale If-Match: 409 `version_conflict
 
 ## Papers, estimate and test (OP-X04, OP-X05)
 
-- `GET …/papers` → `{papers: [{paper, title, pages, status no_results|queued|extracting|done|failed|skipped_reviewed,
+- `GET …/papers` → `{papers: [{paper, title, pages, status no_results|queued|extracting|done|failed|skipped_reviewed|not_parsed,
   reviewed, error, attempts, usd, seconds}]}`.
 - `GET …/estimate?papers=7,8` → `{papers, usd|null, minutes, price_known, over_warning, warn_usd, limit_unchecked}`;
   without `papers`, every paper without results. Minutes use the average time of earlier papers of the same model, else
   90 s per paper, divided over "papers at the same time".
 - `POST …/tests` `{papers: [1–3]}` → 202 `{id, status running, papers}`; `GET /extraction/tests/<id>` → `{status,
   usd, papers: [{paper, status, error, values: [{field_id, field, records, value, unit, page, quote, found, flags}]}]}`.
-  Kept in memory for an hour; nothing written. 409 with the first `blocked` code, or `no_prompt`.
+  Kept in memory for an hour; nothing written. 409 with the first `blocked` code, or `no_prompt`;
+  422 `paper_not_parsed` `{papers}`.
 - `GET /extraction/sets/<set>/pdfs/<paper>/pages/<n>/image?w=` → PNG of that page.
 
 ## Launch (OP-X06)
@@ -64,10 +68,14 @@ codes; 404 `paper_not_found`; 422 `nothing_to_extract`.
   `input_file`), structured output = the model-answer schema, the SDKs' own retries off, the Settings time limit. Failures
   that may pass (rate limit, timeout, network, 5xx, not JSON, wrong shape) are tried again up to "retries"; a rejected
   key, an unknown model, a refused request, a cut answer or a refusal are not.
+- **Model call with a parsing run** (BR-X14) · Two text parts and no PDF: `<paper>` + the Markdown + `</paper>`, then the
+  saved prompt followed by the tool's note on how the paper is given. `<!-- page N -->` marks are added where the first
+  block of each page of `middle.json` (MinerU 4) is found in the Markdown; without any, the note asks for page 0. The
+  estimate uses the length of the text and the prompt (3 characters per token) and the catalog's usual answer.
 - **Result file** · `results/<set>/<run>/<paper>-pdf_with_feature_guide.json` in the format of the existing LLM results
   (`mode` `api_pdf`, `feature_id` = the schema's `field_id`, one region and evidence per value, box from the quote) and
-  `run.json` (the manifest: run id, name, set, schema, prompt and System prompt versions, model, dates, per-paper tokens,
-  cost and time). Review reads the manifest for the run's schema, model and finish date.
+  `run.json` (the manifest: run id, name, set, schema, prompt and System prompt versions, model, `input`, dates, per-paper
+  tokens, cost, time and, for parsed text, `text_sha256` of what was sent). Review reads the manifest for the run's schema, model and finish date.
 - **Spending** · `annotations/spending.json` `{keys: {<key id>: {"YYYY-MM": usd}}}`; `GET /keys` shows `spent_usd` for
   the current month.
 

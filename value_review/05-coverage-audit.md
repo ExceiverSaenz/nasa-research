@@ -316,7 +316,7 @@ permissions are those of the user profile folder.
 | AC-W10, AC-W11 (BR-W08) | `test_uploaded_pdfs_are_numbered…`, `test_numbering_continues…`, `test_upload_is_refused…`; e2e "settings: upload PDFs…" | Covered |
 | AC-W12 (BR-W09) | `test_a_parse_run_is_never_an_extraction` | Covered |
 | AC-W13 (BR-W10) | `test_a_changed_pdf_is_out_of_date`; e2e `parsing.spec.js` | Covered |
-| BR-W11 | Reading `"input"`: `test_used_by_reads_the_extractions`. Extraction writing it: pending | Partial |
+| BR-W11 | `test_used_by_reads_the_extractions`; `test_extraction_parsed.py` `test_first_workflow` | Covered |
 | BR-W03, BR-W07 | `test_ids_are_stable_and_distinct`, `test_the_default_pair_is_hidden…`, `test_a_tampered_record_is_ignored` | Covered |
 
 Gaps: a load of many large papers is synchronous and shows only "Loading new papers…"; the "Another load is running"
@@ -389,3 +389,14 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-P07 used by | `test_used_by_reads_the_extractions` | Covered |
 | AC-P08 unknown names | `test_unknown_names_are_refused` | Covered |
 | BR-P01 nothing written | `test_nothing_is_written` | Covered |
+
+## Extraction reading a parsing run (70-extraction-specification.md, BR-X14)
+
+| Criterion | Test (`test_extraction_parsed.py`) | Result |
+|---|---|---|
+| AC-X18, AC-X19 choose, launch, recorded | `test_first_workflow`; e2e extraction | Covered |
+| AC-X20 choosing the input | `test_choosing_the_input` | Covered |
+| AC-X21 blocked | `test_what_blocks_it` | Covered |
+| AC-X22 no page marks, not parsed | `test_testing_a_paper_without_marks_and_one_not_parsed` | Covered |
+| Page marks | `MarkPages` | Covered |
+| The quality of values read from parsed text, with a real model | None: only the fake provider is used | Not checked |

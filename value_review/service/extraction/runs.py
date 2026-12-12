@@ -22,13 +22,15 @@ from .. import providers
 from .prompt import install_prompt
 from .launch import install_launch
 from .trial import install_trial
+from . import work
+from .. import parsing
 from .. import sources as pairs
 from ..errors import ApiError
 from ..workspace import PAPERS, RESULTS, _safe as safe_name, scan, source_id
 
 API = '/api/v1/extraction'
 PROVIDERS_NOW = ('anthropic', 'openai')   # the others come later (70-extraction-specification.md, scope)
-LOCKED = ('set', 'schema_id', 'schema_version', 'model', 'key_id')
+LOCKED = ('set', 'input', 'schema_id', 'schema_version', 'model', 'key_id')
 
 
 @dataclass
@@ -75,6 +77,7 @@ class RunIn(BaseModel):
     schema_version: int = Field(ge=1)
     model: str | None = Field(default=None, max_length=210)
     key_id: str | None = Field(default=None, max_length=10)
+    input: str = Field(default=work.PDF, min_length=1, max_length=210)
 
 
 class RunPatch(BaseModel):
@@ -85,6 +88,7 @@ class RunPatch(BaseModel):
     schema_version: int | None = Field(default=None, ge=1)
     model: str | None = Field(default=None, max_length=210)
     key_id: str | None = Field(default=None, max_length=10)
+    input: str | None = Field(default=None, min_length=1, max_length=210)
 
 
 def bad(field, message):
@@ -120,6 +124,11 @@ def install_runs(app, ctx):
             add('no_workspace', 'No workspace is set. See Settings, Workspace.')
         elif not (Path(root) / PAPERS / run['set']).is_dir():
             add('set_not_found', f'The paper set {run["set"]} is not in the workspace.')
+        elif work.parsed_run(run):   # BR-X14
+            if work.parsed_folder(ctx, run) is None:
+                add('parsing_not_found', f'The parsing run {work.parsed_run(run)} is not in the workspace. Choose another one, or the whole PDF.')
+            elif len(work.not_ready(ctx, run)) == len(work.set_papers(ctx, run)):
+                add('nothing_parsed', f'The parsing run {work.parsed_run(run)} has no paper ready to read. See Parsing.')
         ref = run['schema_ref']
         if not ref or schema_version(ref['id'], ref['version'])[0] is None:
             add('schema_not_found', 'This schema version cannot be read. Choose another saved version.')
@@ -152,7 +161,7 @@ def install_runs(app, ctx):
     def view(run):
         ref = run['schema_ref']
         content, meta = schema_version(ref['id'], ref['version']) if ref else (None, None)
-        return {**{k: v for k, v in run.items() if k != 'schema'},
+        return {**{k: v for k, v in run.items() if k != 'schema'}, 'input': run.get('input') or work.PDF,
                 'schema_name': meta['name'] if meta else None,
                 'results_folder': f'{RESULTS}/{run["set"]}/{run["folder"]}/',
                 'review_id': source_id(run['set'], run['folder']) if run['status'] != 'draft' else None,
@@ -179,6 +188,29 @@ def install_runs(app, ctx):
         if not safe_name(name):
             raise bad('set', 'Not a paper set name.')
         return name
+
+    def check_input(value, set_name):
+        """``pdf``, or ``parsed/<run>`` of a parsing run of the same paper set."""
+        if value == work.PDF:
+            return value
+        prefix, _, name = value.partition('/')
+        if prefix != parsing.PARSED or not name:
+            raise bad('input', 'Use "pdf" or "parsed/<parsing run>".')
+        if config.workspace is None or parsing.find_run(config.workspace, set_name, name) is None:
+            raise ApiError(422, 'parsing_not_found', f'The paper set {set_name} has no parsing run {name}',
+                           {'fields': {'input': 'Choose a parsing run of this paper set.'}})
+        return value
+
+    def parsing_of(set_name):
+        """The parsing runs a run of this set can read, with how many papers are ready."""
+        root = config.workspace
+        out = []
+        for group in (parsing._folders(Path(root) / parsing.PARSED) if root is not None else []):
+            if group.name == set_name:
+                for folder in parsing._folders(group):
+                    states = list(parsing.paper_states(root, set_name, folder).values())
+                    out.append({'name': folder.name, 'ready': states.count('ok'), 'stale': states.count('stale')})
+        return out
 
     def check_schema(sid, n):
         if schema_version(sid, n)[0] is None:
@@ -214,7 +246,7 @@ def install_runs(app, ctx):
         runs = all_runs()
         return {'configured': config.workspace is not None, 'found': state['found'], 'problems': state['problems'],
                 'sets': [{'name': s['name'], 'pdfs': s['pdfs'], 'has_papers': s['has_papers'],
-                          'runs': [r['name'] for r in s['runs']],
+                          'runs': [r['name'] for r in s['runs']], 'parsing': parsing_of(s['name']),
                           'tool_runs': [r['id'] for r in runs if r['set'] == s['name']]} for s in state['sets']]}
 
     # --- OP-X01 -----------------------------------------------------------------
@@ -230,6 +262,7 @@ def install_runs(app, ctx):
         if not name:
             raise bad('name', 'Type a name.')
         set_name = check_set(payload.set)
+        source = check_input(payload.input, set_name)
         check_schema(payload.schema_id, payload.schema_version)
         key_id = payload.key_id
         if key_id is None and payload.model:
@@ -238,7 +271,7 @@ def install_runs(app, ctx):
         with ctx.lock:
             run = {'schema': 'value-review-run/1', 'id': ctx.runs.new_id(), 'name': name, 'set': set_name,
                    'folder': folder_for(name, set_name), 'schema_ref': {'id': payload.schema_id, 'version': payload.schema_version},
-                   'model': payload.model, 'key_id': key_id, 'status': 'draft', 'created_at': ctx.clock(),
+                   'model': payload.model, 'key_id': key_id, 'input': source, 'status': 'draft', 'created_at': ctx.clock(),
                    'created_by': ctx.settings_now()['reviewer_name'], 'launched_at': None, 'finished_at': None,
                    'prompt_version': 0, 'system_prompt_version': None, 'copied_from': None}
             write(run)
@@ -255,7 +288,7 @@ def install_runs(app, ctx):
         with ctx.lock:
             run = read(rid)
             if run['status'] != 'draft' and sent & set(LOCKED):   # BR-X06
-                raise ApiError(409, 'run_locked', 'This run has results, so its set, schema, model, key and prompt are read only. '
+                raise ApiError(409, 'run_locked', 'This run has results, so its set, input, schema, model, key and prompt are read only. '
                                                   'The name can still change. Make a copy to try something else.')
             if payload.name is not None:
                 if not payload.name.strip():
@@ -264,6 +297,9 @@ def install_runs(app, ctx):
             if payload.set is not None and payload.set != run['set']:
                 run['set'] = check_set(payload.set)
                 run['folder'] = folder_for(run['name'], run['set'], rid)
+                run['input'] = work.PDF   # a parsing run belongs to one paper set
+            if payload.input is not None:
+                run['input'] = check_input(payload.input, run['set'])
             if {'schema_id', 'schema_version'} & sent:
                 ref = {'id': payload.schema_id or run['schema_ref']['id'],
                        'version': payload.schema_version or run['schema_ref']['version']}

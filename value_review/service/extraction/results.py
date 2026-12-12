@@ -118,13 +118,15 @@ def _build(answer, run, paper, pdf_path, set_name, text):
             'source_status': 'reported', 'value_as_reported': v['value'], 'unit_as_reported': v['unit'] or None,
             'evidence_ids': ids, 'derivation': None, 'flags': list(v['flags']), 'notes': v['notes'] or ''})
     completion = answer['completion']
+    source = run.get('input') or 'pdf'
+    read = 'the PDF' if source == 'pdf' else f'the text in {source}'
     return {
         'schema_version': '1.0', 'run_id': run['id'], 'mode': MODE,
         'paper': {'paper_id': str(paper), 'pdf_path': f'papers/{set_name}/{paper}.pdf', 'sha256': sha256_file(pdf_path),
                   'title': None, 'page_count': text.count, 'workbook_reference_id': None},
         'completion': {'status': completion['status'], 'pages_reviewed': [], 'pages_unreviewed': [], 'summary': completion['notes']},
         'feature_columns': used, 'records': records, 'regions': regions, 'evidence': evidence, 'observations': observations,
-        'workbook_targets': [], 'tool_notes': [f'Model {run["model"]}; boxes placed by searching the quoted text in the PDF.'],
+        'workbook_targets': [], 'tool_notes': [f'Model {run["model"]}; read {read}; boxes placed by searching the quoted text in the PDF.'],
         'limitations': [],
     }
 

@@ -42,7 +42,13 @@ def field_line(f):
     return line + (f'. {f["description"].strip()}' if f.get('description', '').strip() else '')
 
 
-def writer_request(system_text, schema_name, version, content):
+# How the paper reaches the model that will read the prompt (BR-X14).
+AS_PDF = 'the PDF of one paper'
+AS_TEXT = ('the text of one paper, parsed from its PDF into Markdown (tables as HTML, figures left out, and a mark where each '
+           'PDF page begins)')
+
+
+def writer_request(system_text, schema_name, version, content, paper=AS_PDF):
     """What the run's model receives to write the prompt (AC-X03): the extraction System prompt, every field of the
     schema version in schema order, and what the prompt it writes must fit."""
     out = [system_text.strip(), '', '# Schema', '', f'"{schema_name}" (version {version})']
@@ -58,7 +64,7 @@ def writer_request(system_text, schema_name, version, content):
     if skipped:
         out += ['', f'The prompt must not ask for these calculated fields; they are computed later: {", ".join(skipped)}.']
     out += ['', '## What the prompt you write is used for', '',
-            '- It is sent to the other model with the PDF of one paper. That model sees nothing else of this message, so '
+            f'- It is sent to the other model with {paper}. That model sees nothing else of this message, so '
             'the prompt must be complete on its own.',
             '- Name every field with its id, exactly as written above.',
             f'- The other model answers in a fixed structure: {ANSWER_SHAPE}',
@@ -126,7 +132,8 @@ def install_prompt(app, ctx, api, read_run, schema_version):
         n, system_text = system_prompt()
         if not system_text:
             raise ApiError(500, 'storage_error', 'The extraction System prompt cannot be read. See Settings.')
-        request = writer_request(system_text, meta['name'], ref['version'], content['content'])
+        request = writer_request(system_text, meta['name'], ref['version'], content['content'],
+                                 AS_TEXT if work.parsed_run(run) else AS_PDF)
 
         def call(provider, model, key, timeout):
             return models.complete(provider, model, key, request, 'prompt-answer', timeout, 'prompt')

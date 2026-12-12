@@ -23,6 +23,7 @@ from ..workspace import RESULTS
 from . import models, results, work
 
 STATE = 'papers.json'
+CHARS_PER_TOKEN = 3       # parsed papers hold many numbers and table tags, so fewer characters per token than prose
 SECONDS_PER_PAPER = 90   # the estimate before any paper of this model has been timed (OQ-X02)
 
 
@@ -116,13 +117,17 @@ class Launcher:
 
     def papers(self, run):
         state, reviewed, titles = self.read_state(run['id']), self.reviewed(run), self.titles(run)
+        unread = work.not_ready(self.ctx, run)
         out = []
         for p in work.set_papers(self.ctx, run):
             row = dict(state['papers'].get(p) or {})
             status = row.get('status') or ('done' if self.has_result(run, p) else 'no_results')
             if p in reviewed and status in ('no_results', 'queued', 'failed'):
                 status = 'skipped_reviewed'
-            out.append({'paper': p, 'status': status, 'reviewed': p in reviewed, 'error': row.get('error'),
+            if p in unread and status == 'no_results':   # never read from its PDF instead (BR-X14)
+                status = 'not_parsed'
+            out.append({'paper': p, 'status': status, 'reviewed': p in reviewed,
+                        'error': unread[p] if status == 'not_parsed' else row.get('error'),
                         'title': titles.get(p), 'pages': self.pages(run, p),
                         'attempts': row.get('attempts', 0), 'usd': row.get('usd'), 'seconds': row.get('seconds')})
         return out
@@ -144,14 +149,31 @@ class Launcher:
         actual = {'usd': None if unknown and not usd else round(usd, 4), 'seconds': round(seconds, 1)} if state['sessions'] else None
         return {'counts': counts, 'actual': actual}
 
+    def reads_text(self, rid):
+        run, _problem = self.ctx.runs.read(rid)
+        return bool(run and work.parsed_run(run))
+
+    def text_cost(self, run, paper, price):
+        """Dollars for one paper read as text: its own length and the prompt's, with the catalog's usual answer."""
+        try:
+            text, _marked = work.parsed_text(self.ctx, run, paper)
+        except models.ModelError:
+            return 0.0
+        tokens = (len(text) + len(work.current_prompt(self.ctx, run)[1])) / CHARS_PER_TOKEN
+        return (tokens * price['input'] + models.CATALOG['tokens_per_paper']['output'] * price['output']) / 1_000_000
+
     def estimate(self, run, papers):
         provider, model = run['model'].split(':', 1) if run['model'] else (None, None)
         price = models.price(provider, model) if model else None
         n = len(papers)
         settings = self.ctx.settings_now()['extraction']
         from ..keys import per_paper
-        usd = round(n * per_paper(price), 2) if price else None
-        timed = [r['seconds'] for rid in self.ctx.runs.ids() for r in self.read_state(rid)['papers'].values()
+        parsed = bool(work.parsed_run(run))
+        if price and parsed:
+            usd = round(sum(self.text_cost(run, p, price) for p in papers), 2)
+        else:
+            usd = round(n * per_paper(price), 2) if price else None
+        timed = [r['seconds'] for rid in self.ctx.runs.ids() if self.reads_text(rid) == parsed for r in self.read_state(rid)['papers'].values()
                  if r.get('status') == 'done' and r.get('seconds') and r.get('model') == run['model']]
         each = sum(timed) / len(timed) if timed else SECONDS_PER_PAPER
         minutes = math.ceil(math.ceil(n / settings['parallel']) * each / 60) if n else 0
@@ -252,7 +274,8 @@ class Launcher:
             except (OSError, ValueError):
                 manifest = self.manifest(run)
             manifest['papers'][paper] = {'extracted_at': self.ctx.clock(), 'input_tokens': answer.input_tokens,
-                                         'output_tokens': answer.output_tokens, 'usd': answer.usd, 'seconds': answer.seconds}
+                                         'output_tokens': answer.output_tokens, 'usd': answer.usd, 'seconds': answer.seconds,
+                                         **({'text_sha256': answer.text_sha256} if answer.text_sha256 else {})}
             results.write_manifest(folder, manifest)
 
     def manifest(self, run):
@@ -260,7 +283,7 @@ class Launcher:
         return {'schema': 'value-review-run-manifest/1', 'run_id': run['id'], 'name': run['name'], 'set': run['set'],
                 'schema_ref': run['schema_ref'], 'schema_name': meta['name'] if meta else None,
                 'prompt_version': run['prompt_version'], 'system_prompt_version': run['system_prompt_version'],
-                'model': run['model'], 'launched_at': run['launched_at'], 'finished_at': None, 'papers': {}}
+                'model': run['model'], 'input': run.get('input') or work.PDF, 'launched_at': run['launched_at'], 'finished_at': None, 'papers': {}}
 
     def done_worker(self, run, job):
         """The last worker of a run to stop settles its status: complete, paused or cancelled."""
@@ -356,7 +379,9 @@ def install_launch(app, ctx, api):
             work.require_ready(ctx, run)
             papers = launcher.to_extract(run, payload.papers)
             if not papers:
-                raise ApiError(422, 'nothing_to_extract', 'Every chosen paper already has results or a Review version.')
+                raise ApiError(422, 'nothing_to_extract', ('Every chosen paper already has results or a Review version, or has no text in '
+                                                             'the parsing run.' if work.parsed_run(run) else
+                                                             'Every chosen paper already has results or a Review version.'))
             if run['status'] == 'draft':   # the first launch fixes the prompt and System prompt versions (BR-X01, BR-X06)
                 n, _text = work.current_prompt(ctx, run)
                 from ...storage.prompts import PromptStore

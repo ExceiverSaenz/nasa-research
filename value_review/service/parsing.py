@@ -15,6 +15,14 @@ from .workspace import PAPERS, RESULTS, _folders, _order, _pdfs
 PARSED = 'parsed'
 MAX_MARKDOWN = 400_000   # characters sent to the page; a longer text is cut and says so
 FIGURES = ('image', 'chart')
+FURNITURE = ('header', 'footer', 'page_number', 'page_footnote', 'aside_text')   # not in the text, or not in its order
+MARK_WINDOW = 20_000   # letters and digits ahead in which a block is looked for, so one wrong match cannot skip pages
+NOT_READY = {
+    'missing': 'This paper is not in the parsing run.',
+    'incomplete': 'The parsing run has no text for this paper.',
+    'stale': 'The PDF changed after it was parsed, so its text is out of date. Parse it again.',
+    'no_pdf': 'The PDF of this paper is not in the paper set.',
+}
 
 
 def _object(path):
@@ -102,6 +110,87 @@ def _state(pdf, folder):
     return ('ok' if _sha(pdf) == expected.lower() else 'stale'), True
 
 
+def _squash(text):
+    """Only the letters and digits, in lower case, with the position of each in ``text``."""
+    at = [i for i, ch in enumerate(text) if ch.isalnum()]
+    return ''.join(text[i].lower()[:1] for i in at), at
+
+
+def _strings(content):
+    if isinstance(content, str):
+        yield content
+    elif isinstance(content, list):
+        for item in content:
+            yield from _strings(item)
+    elif isinstance(content, dict):
+        yield from _strings(content.get('content'))
+
+
+def mark_pages(text, layout):
+    """``text`` with ``<!-- page N -->`` where each page of the MinerU 4 ``layout`` begins, and how many were placed.
+    A page begins at its first block found in the text, in order; a page with none (only figures) gets no mark. Nothing
+    else of the text changes."""
+    squashed, at = _squash(text)
+    marks, done = [], 0
+    pages = layout.get('pages')
+    for i, page in enumerate(pages if isinstance(pages, list) else []):
+        first = None
+        blocks = page.get('blocks') if isinstance(page, dict) else None
+        for block in blocks if isinstance(blocks, list) else []:
+            if not isinstance(block, dict) or block.get('type') in FURNITURE:
+                continue
+            key = _squash(''.join(_strings(block.get('content'))))[0][:60]
+            if len(key) < 12:   # too short to be sure of the place
+                continue
+            hit = squashed.find(key, done, done + MARK_WINDOW)
+            if hit >= 0:
+                first = hit if first is None else first
+                done = hit + len(key)
+        if first is not None:
+            number = page.get('page_idx')
+            marks.append((at[first], (number if isinstance(number, int) else i) + 1))
+    out, end = [], 0
+    for place, number in marks:
+        line = text.rfind('\n', 0, place) + 1
+        starts = line >= end and not any(ch.isalnum() for ch in text[line:place])   # before "## " or "<"; else inside a paragraph
+        place = line if starts else place
+        out += [text[end:place], f'<!-- page {number} -->' + ('\n' if starts else ' ')]
+        end = place
+    return ''.join(out) + text[end:], len(marks)
+
+
+@lru_cache(maxsize=256)
+def _paged_of(text_key, layout_key):
+    text = Path(text_key[0]).read_text(encoding='utf-8', errors='replace')
+    return mark_pages(text, _object(Path(layout_key[0])) if layout_key else {})
+
+
+def find_run(root, set_name, run_name):
+    """The folder of a parsing run, or None. Names are matched against the folders that exist, never joined to a path."""
+    for group in _folders(Path(root) / PARSED):
+        if group.name == set_name:
+            return next((folder for folder in _folders(group) if folder.name == run_name), None)
+    return None
+
+
+def paper_states(root, set_name, folder):
+    """The state (BR-P03) of every paper of the set and of the run's own folders."""
+    own = {p.name: p for p in _folders(folder) if p.name.isdigit()}
+    here = Path(root) / PAPERS / set_name
+    return {n: _state(here / f'{n}.pdf', own.get(n))[0] for n in sorted(_pdfs(here) | set(own), key=_order)}
+
+
+def paper_text(root, set_name, folder, paper):
+    """``(text, pages marked, state)`` of one paper for Extraction; the text is None unless the state is ``ok``."""
+    here = next((p for p in _folders(folder) if p.name == paper and p.name.isdigit()), None)
+    state = _state(Path(root) / PAPERS / set_name / f'{paper}.pdf', here)[0]
+    if state != 'ok':
+        return None, 0, state
+    layout = here / 'middle.json'
+    text, marked = _paged_of(_key(_markdown(here)), _key(layout) if layout.is_file() else None)
+    return text, marked, state
+
+
 def _used_by(root, set_name, run_name):
     """The extractions whose ``run.json`` says they read this run (BR-W11)."""
     wanted = f'{PARSED}/{run_name}'
@@ -147,12 +236,9 @@ def install_parsing(app, config):
     """GET /parsing, GET /parsing/{set}/{run} and GET /parsing/{set}/{run}/papers/{paper}."""
     def run_folder(set_name, run_name):
         # matched against the folders that exist, so a name from the address is never joined to a path
-        if config.workspace is not None:
-            for group in _folders(Path(config.workspace) / PARSED):
-                if group.name == set_name:
-                    for folder in _folders(group):
-                        if folder.name == run_name:
-                            return Path(config.workspace), folder
+        folder = find_run(config.workspace, set_name, run_name) if config.workspace is not None else None
+        if folder is not None:
+            return Path(config.workspace), folder
         raise ApiError(404, 'parsing_not_found', 'This parsing run is not in the workspace.')
 
     @app.get('/api/v1/parsing')

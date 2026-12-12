@@ -83,6 +83,10 @@ def install_trial(app, ctx, api):
         missing = [p for p in papers if p not in available]
         if missing:
             raise ApiError(404, 'paper_not_found', f'Not in the paper set: {", ".join(missing)}')
+        unread = work.not_ready(ctx, run)
+        if any(p in unread for p in papers):
+            p = next(p for p in papers if p in unread)
+            raise ApiError(422, 'paper_not_parsed', f'Paper {p}: {unread[p]}', {'papers': [p for p in papers if p in unread]})
         _n, prompt = work.current_prompt(ctx, run)
         forget_old()
         job = {'id': 't_' + _random.token_hex(4), 'run_id': rid, 'status': 'running', 'usd': None,

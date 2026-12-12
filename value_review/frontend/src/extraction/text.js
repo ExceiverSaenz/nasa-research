@@ -59,6 +59,23 @@ export function runStatus(run, pdfs) {
   return fresh ? { t: `Complete · ${fresh} new papers${failed}`, dot: '#B7791F' } : { t: `Complete${failed}`, dot: failed ? '#B7791F' : '#17703A' };
 }
 
+// What a run reads (BR-X14): "pdf", or "parsed/<parsing run>".
+export const inputLabel = (input) => (input === 'pdf' ? 'The whole PDF' : `Parsed text · ${input.slice('parsed/'.length)}`);
+
+export function inputOptions(input, set) {
+  const runs = (set && set.parsing) || [];
+  const out = [{ id: 'pdf', name: inputLabel('pdf') }].concat(runs.map((p) => ({
+    id: `parsed/${p.name}`, name: `${inputLabel(`parsed/${p.name}`)} (${p.ready} of ${set.pdfs} papers ready)` })));
+  return out.some((o) => o.id === input) ? out : out.concat([{ id: input, name: `${inputLabel(input)} (not found)` }]);
+}
+
+// Papers the parsing run cannot give, which are not extracted.
+export function unreadText(papers) {
+  const names = papers.slice(0, 10).map((p) => p.paper).join(', ') + (papers.length > 10 ? '…' : '');
+  return papers.length === 1 ? `Paper ${names} will not be extracted: it has no up-to-date text in this parsing run.`
+    : `${papers.length} papers will not be extracted because they have no up-to-date text in this parsing run: ${names}.`;
+}
+
 // A paper's state in Launch.
 export function paperStatus(p) {
   if (p.status === 'skipped_reviewed' || (p.reviewed && p.status !== 'done')) return { s: 'Reviewed · protected', dot: '#0B3D91', look: 'color:#071B3F' };
@@ -66,6 +83,7 @@ export function paperStatus(p) {
   if (p.status === 'extracting') return { s: 'Extracting…', dot: '#0B3D91', look: 'color:#0B3D91' };
   if (p.status === 'queued') return { s: 'Queued', dot: '#9AA3B2', look: 'color:#4A5568' };
   if (p.status === 'failed') return { s: `Failed · ${p.error || 'unknown reason'}`, dot: '#B42318', look: 'color:#B42318', retry: true };
+  if (p.status === 'not_parsed') return { s: /out of date/.test(p.error || '') ? 'Text out of date' : 'Not parsed', dot: '#9AA3B2', look: 'color:#4A5568' };
   return { s: 'No results', dot: '#B7791F', look: 'color:#8A5A00' };
 }
 
