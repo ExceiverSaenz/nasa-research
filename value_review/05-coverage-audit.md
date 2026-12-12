@@ -389,6 +389,8 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-P07 used by | `test_used_by_reads_the_extractions` | Covered |
 | AC-P08 unknown names | `test_unknown_names_are_refused` | Covered |
 | BR-P01 nothing written | `test_nothing_is_written` | Covered |
+| AC-P17 images | `test_the_images_of_the_text`; e2e parsing | Covered |
+| AC-P18 preview and raw text | `markdown.test.js`; e2e parsing | Covered |
 
 ## Extraction reading a parsing run (70-extraction-specification.md, BR-X14)
 

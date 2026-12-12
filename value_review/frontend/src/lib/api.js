@@ -100,6 +100,7 @@ export const api = {
   parsingRuns: async () => (await request('/parsing')).data,
   parsingRun: async (set, run) => (await request(`/parsing/${encodeURIComponent(set)}/${encodeURIComponent(run)}`)).data,
   parsedPaper: async (set, run, paper) => (await request(`/parsing/${encodeURIComponent(set)}/${encodeURIComponent(run)}/papers/${encodeURIComponent(paper)}`)).data,
+  parsedImageUrl: (set, run, paper, name) => `${BASE}/parsing/${[set, run].map(encodeURIComponent).join('/')}/papers/${encodeURIComponent(paper)}/images/${encodeURIComponent(name)}`,
   parsingJob: async () => (await request('/parsing-jobs')).data,
   startParsing: async (body) => (await request('/parsing-jobs', { method: 'POST', body })).data.job,
   stopParsing: async () => (await request('/parsing-jobs/stop', { method: 'POST' })).data.job,

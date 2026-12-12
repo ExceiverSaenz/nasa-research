@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { STATE, dateOf, noteOf, parserOf, pathOf, sizeOf } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import AppHeader from './AppHeader.jsx';
+import ParsedText from './ParsedText.jsx';
 import { ParsingJobStrip, useParsingJob } from './ParsingJob.jsx';
 
 const COLS = '52px minmax(160px, 1fr) 52px 56px 60px 120px';
@@ -15,6 +16,7 @@ export default function ParsingRun({ set, name }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
   const [sel, setSel] = useState(null);
+  const [raw, setRaw] = useState(false);   // the text as it is in the file; kept when another paper is picked
 
   const reload = () => api.parsingRun(set, name).then(setRun).catch((e) => setError(e.message));
   const { state: at, look } = useParsingJob(reload);
@@ -86,7 +88,7 @@ export default function ParsingRun({ set, name }) {
                 ))}
               </div></div>
             </section>
-            {cur && <PaperPanel key={`${cur.paper} ${cur.state}`} run={run} paper={cur} />}
+            {cur && <PaperPanel key={`${cur.paper} ${cur.state}`} run={run} paper={cur} raw={raw} onRaw={setRaw} />}
           </div>
           <p className="c-note">A paper in a run is never parsed again, so what an extraction read stays as it was. To parse a changed PDF, make a new run.</p>
         </>}
@@ -95,7 +97,7 @@ export default function ParsingRun({ set, name }) {
   );
 }
 
-function PaperPanel({ run, paper }) {
+function PaperPanel({ run, paper, raw, onRaw }) {
   const [got, setGot] = useState(null);
   const [error, setError] = useState('');
   const here = paper.state !== 'missing';
@@ -116,11 +118,7 @@ function PaperPanel({ run, paper }) {
         {note && <div role="status" className={`pa-note${note.warn ? ' warn' : ''}`}>{note.text}</div>}
         {error && <div className="c-error" role="alert">{error}</div>}
         {here && !got && !error && <span className="c-muted">Reading the text…</span>}
-        {got && got.markdown !== null && <div>
-          <span id="md-l" style={{ fontWeight: 600 }}>markdown.md</span>
-          <pre className="pa-md" tabIndex={0} role="region" aria-labelledby="md-l">{got.markdown}</pre>
-          {got.truncated && <span className="c-muted" style={{ fontSize: 13 }}>Only the first part is shown. The file in the workspace is complete.</span>}
-        </div>}
+        {got && got.markdown !== null && <ParsedText set={run.set} run={run.name} paper={paper.paper} text={got.markdown} truncated={got.truncated} raw={raw} onRaw={onRaw} />}
         {got && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ fontWeight: 600 }}>Files</span>
           {got.files.map((f) => (

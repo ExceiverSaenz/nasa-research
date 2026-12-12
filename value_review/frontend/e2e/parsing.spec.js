@@ -39,6 +39,8 @@ test.describe('with a workspace', () => {
     await expect(panel).toContainText('The PDF changed after this paper was parsed');
     const papers = page.getByRole('region', { name: 'Papers', exact: true });
     await papers.getByRole('button', { name: /Title of paper 7/ }).click();
+    await expect(panel.getByRole('region', { name: 'markdown.md' })).toContainText('Yield strength 250 MPa');
+    await panel.getByRole('button', { name: 'Markdown', exact: true }).click();
     await expect(panel.getByRole('region', { name: 'markdown.md' })).toContainText('<b>Yield</b> strength 250 MPa');   // as text
     await expect(panel).not.toContainText('The PDF changed');
     await papers.getByRole('button', { name: 'Not parsed 1' }).click();
@@ -46,6 +48,30 @@ test.describe('with a workspace', () => {
     await expect(panel).toContainText('papers\\tensile\\9.pdf has no folder in this run.');
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Parsing' }).click();
     await expect(page.getByRole('heading', { name: 'Parsing', exact: true })).toBeVisible();
+  });
+
+  test('preview: images, tables and formulas are drawn, and nothing in the text can act', async ({ page, server }) => {
+    const ws = path.join(server.root, 'workspace');
+    const dir = path.join(ws, 'parsed', 'tensile', 'preview', '7');
+    fs.mkdirSync(path.join(dir, 'images'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'images', 'a.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+    fs.writeFileSync(path.join(dir, 'markdown.md'), ['# Title', '![](images/a.png)', '![far](https://example.com/far.png)', 'Strain rate $10 ^ { - 3 }$ and',
+      '$$', '\\sigma = C', '$$', '<table><tr><td colspan="2">$L _ { 0 }$ in mm</td></tr></table>', '',
+      '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script><form action="/"><input></form>', '',
+      '[bad](javascript:alert(1)) [inside](#/settings) [doi](https://doi.org/10.1/x)', '<p style="position:fixed">styled</p>'].join('\n\n').replace('$$\n\n\\sigma = C\n\n$$', '$$\n\\sigma = C\n$$'));
+    const asked = [];
+    page.on('request', (r) => { if (!r.url().startsWith(server.url)) asked.push(r.url()); });
+    await page.goto('/#/parsing/tensile/preview');
+    const text = page.getByRole('region', { name: 'markdown.md' });
+    await expect(text.getByRole('heading', { name: 'Title' })).toBeVisible();
+    await expect.poll(() => text.locator('img').evaluateAll((all) => all.map((i) => i.naturalWidth))).toEqual([1]);
+    await expect(text).toContainText('[image: far]');
+    await expect(text.locator('.katex')).toHaveCount(3);
+    await expect(text.locator('td .katex')).toHaveCount(1);
+    await expect(text.locator('script, form, input, [onerror], p[style]')).toHaveCount(0);
+    await expect(text.locator('a[href]')).toHaveCount(1);
+    expect(await page.evaluate(() => window.hacked)).toBe(undefined);
+    expect(asked.filter((u) => !u.startsWith('data:'))).toEqual([]);
   });
 
   test('a run made here: new parsing, its papers, and a PDF added later', async ({ page, server }) => {

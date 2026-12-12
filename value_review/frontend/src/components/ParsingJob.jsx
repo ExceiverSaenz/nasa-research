@@ -4,7 +4,7 @@ import { jobText, newRunName, parserOf, serviceText } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import { Dialog } from './Dialogs.jsx';
 
-const EVERY = 2000, WAITING = 10_000;   // ms between looks: while a paper is being parsed, and until the service answers
+const EVERY = 2000, WAITING = 4000;   // ms between looks: while a paper is being parsed, and until the service answers
 
 // The parsing job and the MinerU service (104-parse-interface-contract.md): looks again while a job runs or the service
 // is starting. `onPaper` is called when a paper is finished or the job ends, so the page can read the folder again.
