@@ -113,6 +113,20 @@ class Parsing(Base):
         for path in ('/tensile/other', '/..%5C..%5Cpapers/x', '/C:/x', '/tensile/mineru dec/papers/3', '/tensile/mineru dec/papers/images'):
             self.assertEqual(self.ws.get(API + path).status_code, 404, path)
 
+    def test_the_images_of_the_text(self):   # AC-P17
+        for n, native in (('2', False), ('3', True)):
+            self.parse(n, native=native)
+            images = (self.parsed / n / 'native' if native else self.parsed / n) / 'images'
+            images.mkdir()
+            (images / 'a b.jpg').write_bytes(b'a picture')
+            (images / 'x.svg').write_text('<svg onload="alert(1)"/>', encoding='utf-8')
+            r = self.ws.get(f'{API}/tensile/mineru dec/papers/{n}/images/a b.jpg')
+            self.assertEqual((r.status_code, r.content, r.headers['content-type'], r.headers['x-content-type-options']),
+                             (200, b'a picture', 'image/jpeg', 'nosniff'))
+            for name in ('x.svg', 'none.jpg', '..%5Cmanifest.json', '..%2Fmanifest.json'):
+                self.assertEqual(self.ws.get(f'{API}/tensile/mineru dec/papers/{n}/images/{name}').status_code, 404, name)
+        self.assertEqual(self.ws.get(f'{API}/tensile/mineru dec/papers/10/images/a b.jpg').status_code, 404)   # not parsed
+
     def test_nothing_is_written(self):   # BR-P01
         self.parse('2')
         def look():

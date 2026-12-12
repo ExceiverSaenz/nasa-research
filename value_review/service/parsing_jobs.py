@@ -95,13 +95,22 @@ class Service:
     """The MinerU service at ``url``, or none."""
     def __init__(self, url):
         self.url = (url or '').rstrip('/') or None
+        self._client, self._making = None, threading.Lock()
+
+    def client(self):
+        """One client for every call: making one reads all the certificates, which can take a second. No connection is kept
+        open, so a service that restarted is not called on an old one."""
+        with self._making:
+            if self._client is None:
+                self._client = httpx.Client(trust_env=False, limits=httpx.Limits(max_keepalive_connections=0))
+            return self._client
 
     def look(self):
         """``{configured, ready, parser, variant, version, device}``; quick, for the page."""
         out = {'configured': self.url is not None, 'ready': False, 'parser': None, 'variant': None, 'version': None, 'device': None}
         if self.url:
             try:
-                got = httpx.get(f'{self.url}/health', timeout=4, trust_env=False).raise_for_status().json()
+                got = self.client().get(f'{self.url}/health', timeout=4).raise_for_status().json()
                 out.update({k: got[k] for k in ('parser', 'variant', 'version', 'device')}, ready=True)
             except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
                 pass
@@ -109,8 +118,8 @@ class Service:
 
     def parse(self, pdf):
         try:
-            answer = httpx.post(f'{self.url}/parse', content=pdf, headers={'Content-Type': 'application/pdf'},
-                                timeout=httpx.Timeout(MINUTES_PER_PAPER * 60, connect=10), trust_env=False)
+            answer = self.client().post(f'{self.url}/parse', content=pdf, headers={'Content-Type': 'application/pdf'},
+                                        timeout=httpx.Timeout(MINUTES_PER_PAPER * 60, connect=10))
         except httpx.TimeoutException:
             raise ParseError(f'MinerU did not finish this paper in {MINUTES_PER_PAPER} minutes.') from None
         except httpx.HTTPError:

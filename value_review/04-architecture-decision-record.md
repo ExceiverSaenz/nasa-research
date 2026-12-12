@@ -1380,3 +1380,31 @@ them. A paper's folder is never replaced, as with the other originals of the too
 - MinerU 4.0.12 is not under AGPL, as ADR-039 and ADR-040 supposed: its license is in
   [106-mineru-service-contract.md](106-mineru-service-contract.md).
 - The GPU image is for NVIDIA. Without one, the service uses the processor.
+
+## ADR-043 · The parsed text has a preview, drawn in the browser from text that is not trusted
+
+**Status** · Accepted (asked for by the user)
+**Date** · 2026-12-12
+**Reference** · BR-P06, BR-P15, AC-P17, AC-P18
+
+### Context
+
+MinerU's Markdown mixes Markdown, HTML tables, LaTeX and links to images. As plain text, tables and figures cannot be
+checked by eye. The text comes from a PDF, which can be written by anyone.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| markdown-it, DOMPurify and KaTeX in the browser (chosen) | Known libraries; formulas readable; no server code | Three dependencies, about 0.7 MB more in `web/`, loaded only for a preview |
+| A small reader of our own | No dependency | HTML tables and safety are easy to get wrong |
+| HTML made by the service | Nothing in the browser | A dependency in the image, and the same need to clean it |
+
+### Decision and rationale
+
+Only a list of marks and attributes is kept, images are taken from the paper's folder by name, and the raw text stays one
+click away, because it is what an extraction reads.
+
+### Consequences
+
+- Wrong characters in the text (a PDF font without a correct character table) look wrong in both views.

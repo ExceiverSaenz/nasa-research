@@ -14,7 +14,7 @@ of it is used.
 - **In scope** · The Parsing tab between Schema and Extraction; the list of runs of `parsed\`; one run with its papers,
   their state and their text; out of date papers.
 - **Out of scope** · Uploading a run from the page, drawing the layout blocks
-  on the page, and showing the cropped images. How an extraction reads a run is BR-X14
+  on the page, and changing the text. How an extraction reads a run is BR-X14
   ([70-extraction-specification.md](70-extraction-specification.md)).
 
 ## Business rules
@@ -38,7 +38,11 @@ of it is used.
   Parsed and the page says that a change of the PDF cannot be detected. What is not known is never guessed.
 - **BR-P05** · A paper's title is the first heading of its text. Pages, tables and figures are counted in `middle.json`
   (MinerU 4); another form shows "—".
-- **BR-P06** · The text is shown as it is in the file, never as HTML.
+- **BR-P06** · The text is shown as a preview (the default) or as Markdown, exactly as it is in the file. The choice
+  stays when another paper of the run is picked.
+- **BR-P15** · The preview draws headings, tables, formulas and the paper's own images. The text comes from a PDF and is
+  not trusted: no script, form or style in it works, no image is asked of another server, and only http(s) links open,
+  in another tab.
 - **BR-P07** · Opening the tab reads the folder again, so a run copied in meanwhile appears without a reload.
 
 ## Acceptance criteria
@@ -53,6 +57,8 @@ of it is used.
 | AC-P06 | A folder without text, without its PDF, or with broken JSON | Open its run | The paper says what is wrong; the others are unaffected |
 | AC-P07 | An extraction whose `run.json` has `"input": "parsed/<run>"` | Open Parsing | Counted in "Used by" |
 | AC-P08 | A set, run or paper that does not exist | Request it | 404 |
+| AC-P17 | A paper whose text shows images | Open it | The preview shows them; a file that is not a picture of the paper is 404 |
+| AC-P18 | A text with formulas, HTML tables, scripts and outside images | Open it, then choose Markdown | Drawn, with nothing active; then the text as it is in the file |
 
 ## Open questions
 

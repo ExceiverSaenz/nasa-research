@@ -8,6 +8,8 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from fastapi.responses import FileResponse
+
 from . import boxes
 from .errors import ApiError
 from .workspace import PAPERS, RESULTS, _folders, _order, _pdfs
@@ -15,6 +17,7 @@ from .workspace import PAPERS, RESULTS, _folders, _order, _pdfs
 PARSED = 'parsed'
 MADE_BY = 'tensile-data-review'   # run.json of a run the tool made: only those take more papers (BR-P08)
 MAX_MARKDOWN = 400_000   # characters sent to the page; a longer text is cut and says so
+PICTURES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif'}   # no SVG: it can hold scripts
 FIGURES = ('image', 'chart')
 FURNITURE = ('header', 'footer', 'page_number', 'page_footnote', 'aside_text')   # not in the text, or not in its order
 MARK_WINDOW = 20_000   # letters and digits ahead in which a block is looked for, so one wrong match cannot skip pages
@@ -247,7 +250,7 @@ def _files(folder):
 
 
 def install_parsing(app, config):
-    """GET /parsing, GET /parsing/{set}/{run} and GET /parsing/{set}/{run}/papers/{paper}."""
+    """GET /parsing, GET /parsing/{set}/{run}, GET /parsing/{set}/{run}/papers/{paper} and its images."""
     def run_folder(set_name, run_name):
         # matched against the folders that exist, so a name from the address is never joined to a path
         folder = find_run(config.workspace, set_name, run_name) if config.workspace is not None else None
@@ -291,3 +294,16 @@ def install_parsing(app, config):
         return {'paper': paper, 'state': state, 'verified': verified, 'markdown': None if text is None else text[:MAX_MARKDOWN],
                 'truncated': text is not None and len(text) > MAX_MARKDOWN, 'files': files,
                 'pdf_sha256': _sha(pdf), 'manifest_sha256': _text(_object(here / 'manifest.json').get('pdf_sha256'))}
+
+    @app.get('/api/v1/parsing/{set_name}/{run_name}/papers/{paper}/images/{name}')
+    def get_parsed_image(set_name: str, run_name: str, paper: str, name: str):
+        """An image that the paper's text shows: a picture file of the ``images`` folder beside the text (OP-P07)."""
+        _root, folder = run_folder(set_name, run_name)
+        here = next((p for p in _folders(folder) if p.name == paper and p.name.isdigit()), None)
+        text = _markdown(here) if here else None
+        images = text.parent / 'images' if text else None
+        found = next((p for p in images.iterdir() if p.name == name and p.is_file()), None) if images and images.is_dir() else None
+        if found is None or found.suffix.lower() not in PICTURES:
+            raise ApiError(404, 'image_not_found', 'This paper has no such image.')
+        return FileResponse(found, media_type=PICTURES[found.suffix.lower()],
+                            headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'})
