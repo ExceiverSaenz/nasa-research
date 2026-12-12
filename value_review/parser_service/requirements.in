@@ -1,0 +1,13 @@
+# What the MinerU service installs (106-mineru-service-contract.md). Locked with:
+#   uv pip compile requirements.in -o requirements.lock --python-version 3.11 --python-platform x86_64-manylinux_2_39 \
+#     --index https://download.pytorch.org/whl/cu126 --index-strategy unsafe-best-match
+mineru[torch]==4.0.12
+docvortex==0.6.7      # 0.6.8 changes a private interface that MinerU 4.0.12 uses
+torch==2.7.1+cu126
+torchvision==0.22.1+cu126
+transformers==5.10.1
+pypdfium2==5.14.0
+onnxruntime==1.31.1
+pillow==12.3.0
+fastapi
+uvicorn

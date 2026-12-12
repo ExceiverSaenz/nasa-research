@@ -1,0 +1,237 @@
+"""Making a parsing run (104-parse-interface-contract.md; ADR-042): the PDFs of a set go one by one to the MinerU
+service, and each answer becomes ``parsed/<set>/<run>/<n>/``.
+
+MinerU is never imported: it runs in its own container, here or on a server, at ``VALUE_REVIEW_PARSER_URL``. A paper's
+folder appears complete or not at all, and one that exists is never changed. So the folders say what is done: after a
+restart the run is continued by parsing the papers that are not there.
+"""
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import threading
+import zipfile
+from pathlib import Path
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..storage import StorageError, atomic_write_bytes
+from . import boxes, parsing
+from .errors import ApiError
+from .workspace import MAX_PDF_BYTES, PAPERS, _order, _pdfs, _safe
+
+MAX_NAME = 80
+BAD_NAME = re.compile(r'[<>:"|?*\x00-\x1f]|[. ]$')   # Windows cannot hold these names
+IMAGE = re.compile(r'images/[A-Za-z0-9_-][A-Za-z0-9._-]{0,150}')
+MAX_UNPACKED = 500 * 1024 * 1024
+MINUTES_PER_PAPER = 60   # a long book on a computer without a GPU
+
+
+class ParseError(Exception):
+    """Why one paper was not parsed, in words for the reader. ``stops``: the next paper would fail the same way."""
+    def __init__(self, message, stops=False):
+        super().__init__(message)
+        self.stops = stops
+
+
+def _json(value):
+    return (json.dumps(value, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+
+
+def write_run(root, set_name, run_name, parser, created_at):
+    """The folder of a new run with its ``run.json``. ``parser``: {parser, variant, version}."""
+    folder = Path(root) / parsing.PARSED / set_name / run_name
+    folder.mkdir(parents=True)
+    atomic_write_bytes(folder / 'run.json', _json({**{k: parser.get(k) for k in ('parser', 'variant', 'version')},
+                                                   'created_at': created_at, 'made_by': parsing.MADE_BY}))
+    return folder
+
+
+def write_paper(folder, paper, pdf, files, parser, parsed_at):
+    """``<folder>/<paper>/`` from the PDF's bytes and the parser's ``files`` ({name: bytes}), with the line boxes and the
+    manifest. Written under another name and renamed at the end. Raises ParseError when the files are not a paper."""
+    try:
+        layout = json.loads(files['middle.json'].decode('utf-8'))
+        if not isinstance(layout.get('pages'), list) or 'markdown.md' not in files:
+            raise ValueError
+        lines = boxes.lines_of(pdf, layout)
+    except (KeyError, ValueError, AttributeError, UnicodeDecodeError, RuntimeError):
+        raise ParseError('The MinerU service did not answer with a parsed paper.') from None
+    final, partial = Path(folder) / paper, Path(folder) / f'.{paper}.partial'
+    shutil.rmtree(partial, ignore_errors=True)
+    files = {**files, 'lines.json': _json(lines)}
+    manifest = {'pdf_sha256': hashlib.sha256(pdf).hexdigest(), **{k: parser.get(k) for k in ('parser', 'variant', 'version')},
+                'parsed_at': parsed_at, 'files': {n: hashlib.sha256(files[n]).hexdigest() for n in sorted(files)}}
+    for name, data in {**files, 'manifest.json': _json(manifest)}.items():
+        path = partial / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    if final.exists():   # never replaced, whatever is in it
+        shutil.rmtree(partial, ignore_errors=True)
+        raise ParseError('This paper already has a folder in the run.')
+    partial.rename(final)
+
+
+def unpack(data):
+    """The files of the service's zip. Only the known names are taken, so no name can leave the paper's folder."""
+    out, total = {}, 0
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for item in archive.infolist():
+                if item.filename in ('markdown.md', 'middle.json') or IMAGE.fullmatch(item.filename):
+                    total += item.file_size
+                    if total > MAX_UNPACKED:
+                        raise ParseError('The answer of the MinerU service is too large.')
+                    out[item.filename] = archive.read(item)
+    except (zipfile.BadZipFile, OSError):
+        raise ParseError('The MinerU service did not answer with a parsed paper.') from None
+    return out
+
+
+class Service:
+    """The MinerU service at ``url``, or none."""
+    def __init__(self, url):
+        self.url = (url or '').rstrip('/') or None
+
+    def look(self):
+        """``{configured, ready, parser, variant, version, device}``; quick, for the page."""
+        out = {'configured': self.url is not None, 'ready': False, 'parser': None, 'variant': None, 'version': None, 'device': None}
+        if self.url:
+            try:
+                got = httpx.get(f'{self.url}/health', timeout=4, trust_env=False).raise_for_status().json()
+                out.update({k: got[k] for k in ('parser', 'variant', 'version', 'device')}, ready=True)
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
+                pass
+        return out
+
+    def parse(self, pdf):
+        try:
+            answer = httpx.post(f'{self.url}/parse', content=pdf, headers={'Content-Type': 'application/pdf'},
+                                timeout=httpx.Timeout(MINUTES_PER_PAPER * 60, connect=10), trust_env=False)
+        except httpx.TimeoutException:
+            raise ParseError(f'MinerU did not finish this paper in {MINUTES_PER_PAPER} minutes.') from None
+        except httpx.HTTPError:
+            raise ParseError('The MinerU service stopped answering.', stops=True) from None
+        if answer.status_code != 200:
+            try:
+                message = str(answer.json()['message'])[:300]
+            except (ValueError, KeyError, TypeError):
+                message = f'The MinerU service answered {answer.status_code}.'
+            raise ParseError(message)
+        return unpack(answer.content)
+
+
+class ParseIn(BaseModel):
+    model_config = ConfigDict(extra='forbid', populate_by_name=True)
+    set_name: str = Field(alias='set')
+    name: str
+    papers: list[str] | None = Field(default=None, max_length=5000)   # None: every PDF of the set not in the run
+
+
+class Jobs:
+    """One job at a time, because MinerU parses one paper at a time. Its progress is kept in memory only."""
+    def __init__(self, config, clock, service):
+        self.config, self.clock, self.service = config, clock, service
+        self.lock = threading.Lock()
+        self.job, self.thread = None, None
+
+    def view(self):
+        with self.lock:
+            return None if self.job is None else {**self.job, 'failed': dict(self.job['failed'])}
+
+    def _update(self, **values):
+        with self.lock:
+            self.job.update(values)
+
+    def start(self, body):
+        if self.config.workspace is None:
+            raise ApiError(409, 'workspace_not_set', 'No workspace folder is set.')
+        root, set_name, name = Path(self.config.workspace), body.set_name, body.name.strip()
+        if not _safe(set_name) or not (root / PAPERS / set_name).is_dir():
+            raise ApiError(404, 'set_not_found', 'This paper set is not in the workspace.')
+        if not _safe(name) or len(name) > MAX_NAME or BAD_NAME.search(name):
+            raise ApiError(400, 'invalid_name', 'The run needs a name that a folder can have: not a slash, nor a dot at the start.')
+        parser = self.service.look()
+        if not parser['ready']:
+            raise ApiError(409, 'parser_not_ready', 'The MinerU service is not answering.' if parser['configured'] else 'No MinerU service is set.')
+        with self.lock:
+            if self.job and self.job['running']:
+                raise ApiError(409, 'parsing_running', f'{self.job["set"]}\\{self.job["name"]} is being parsed. Wait for it, or stop it.')
+            group = root / parsing.PARSED / set_name
+            taken = next((p for p in (group.iterdir() if group.is_dir() else ()) if p.name.casefold() == name.casefold()), None)
+            if taken and parsing._object(taken / 'run.json').get('made_by') != parsing.MADE_BY:
+                raise ApiError(409, 'name_taken', 'A run with this name was copied into the workspace. Choose another name.')
+            made = parsing._object(taken / 'run.json') if taken else parser
+            if taken and any(made.get(k) != parser[k] for k in ('parser', 'variant', 'version')):
+                raise ApiError(409, 'other_version', f'This run was made with MinerU {made.get("version")}, and the service has {parser["version"]}. Make a new run.')
+            pdfs = _pdfs(root / PAPERS / set_name)
+            wanted = pdfs if body.papers is None else set(body.papers)
+            if wanted - pdfs:
+                raise ApiError(404, 'paper_not_found', f'Not in the paper set: {", ".join(sorted(wanted - pdfs, key=_order)[:10])}')
+            queue = [p for p in sorted(wanted, key=_order) if p.isdigit() and not (taken and (taken / p).exists())]
+            if not queue:
+                raise ApiError(409, 'nothing_to_parse', 'Every paper is already in this run.')
+            try:
+                folder = taken or write_run(root, set_name, name, parser, self.clock())
+            except (StorageError, OSError) as error:
+                raise ApiError(500, 'storage_error', f'Could not make the run: {getattr(error, "strerror", None) or type(error).__name__}.') from None
+            self.job = {'set': set_name, 'name': folder.name, 'running': True, 'stopping': False, 'total': len(queue), 'done': 0,
+                        'paper': queue[0], 'failed': {}, 'started_at': self.clock(), 'ended_at': None, 'problem': None}
+            self.thread = threading.Thread(target=self._work, args=(folder, queue, parser), name='parsing', daemon=True)
+            self.thread.start()
+        return self.view()
+
+    def stop(self):
+        """No more papers are sent; the one at MinerU is finished and kept."""
+        with self.lock:
+            if self.job and self.job['running']:
+                self.job['stopping'] = True
+        return self.view()
+
+    def _work(self, folder, queue, parser):
+        problem = None
+        try:
+            for paper in queue:
+                if self.view()['stopping']:
+                    break
+                self._update(paper=paper)
+                try:
+                    pdf = (Path(self.config.workspace) / PAPERS / self.job['set'] / f'{paper}.pdf').read_bytes()
+                    if len(pdf) > MAX_PDF_BYTES:
+                        raise ParseError('The PDF is too large.')
+                    write_paper(folder, paper, pdf, self.service.parse(pdf), parser, self.clock())
+                except (ParseError, StorageError, OSError) as error:
+                    message = str(error) if isinstance(error, ParseError) else f'Could not read or write its files: {getattr(error, "strerror", None) or type(error).__name__}.'
+                    if getattr(error, 'stops', False):
+                        problem = message
+                        break
+                    with self.lock:
+                        self.job['failed'][paper] = message
+                else:
+                    self._update(done=self.job['done'] + 1)
+        except Exception as error:
+            problem = f'Parsing stopped by an unexpected error ({type(error).__name__}).'
+            raise
+        finally:
+            self._update(running=False, paper=None, ended_at=self.clock(), problem=problem)
+
+
+def install_parsing_jobs(app, config, clock):
+    """GET /parsing-jobs, POST /parsing-jobs and POST /parsing-jobs/stop."""
+    jobs = Jobs(config, clock, Service(os.environ.get('VALUE_REVIEW_PARSER_URL')))
+
+    @app.get('/api/v1/parsing-jobs')
+    def get_job():
+        return {'job': jobs.view(), 'service': jobs.service.look()}
+
+    @app.post('/api/v1/parsing-jobs', status_code=202)
+    def start_job(body: ParseIn):
+        return {'job': jobs.start(body)}
+
+    @app.post('/api/v1/parsing-jobs/stop')
+    def stop_job():
+        return {'job': jobs.stop()}
+    return jobs

@@ -1,0 +1,43 @@
+# Interface Contract · Making a parsing run
+
+**Provider** · the review service (`service/parsing_jobs.py`, `service/boxes.py`)
+**Consumers** · the Parsing tab; Extraction reads `lines.json`
+**Reference** · [103-parse-specification.md](103-parse-specification.md);
+[106-mineru-service-contract.md](106-mineru-service-contract.md) for the service it calls; conventions of
+[03-interface-contract.md](03-interface-contract.md)
+
+## Operations
+
+- **`GET /parsing-jobs`** (OP-P04) → `{job, service}`. `service` is `{configured, ready, parser, variant, version,
+  device}`. `job` is null, or the running or last job: `{set, name, running, stopping, total, done, paper, failed:
+  {paper: reason}, started_at, ended_at, problem}`.
+- **`POST /parsing-jobs`** (OP-P05) `{set, name, papers?}` → 202 `{job}`. Makes the run, or adds to one the tool made.
+  Without `papers`, every PDF of the set that has no folder in the run.
+- **`POST /parsing-jobs/stop`** (OP-P06) → `{job}`.
+
+| Condition | Observable |
+|---|---|
+| A name that is empty, longer than 80, or that a folder cannot have | 400 `invalid_name` |
+| Unknown set, or a paper not in it | 404 `set_not_found`, `paper_not_found` |
+| No workspace; the service is not set or not answering | 409 `workspace_not_set`, `parser_not_ready` |
+| A job is running | 409 `parsing_running` |
+| A run with that name was copied in; the run has another version | 409 `name_taken`, `other_version` |
+| No paper is missing | 409 `nothing_to_parse` |
+
+## Files written in `parsed/<set>/<run>/`
+
+| File | Content |
+|---|---|
+| `run.json` | `{parser, variant, version, created_at, made_by: "tensile-data-review"}` |
+| `<n>/markdown.md`, `<n>/middle.json`, `<n>/images/*` | MinerU's output as it came |
+| `<n>/lines.json` | `{schema: "tensile-lines/1", source, pages: [{page, blocks: [{index, type, bbox, lines: [{bbox, text}]}]}]}` |
+| `<n>/manifest.json` | `{pdf_sha256, parser, variant, version, parsed_at, files: {name: sha256}}` |
+
+`page` counts from 1 and `index` is the block's position in `middle.json`. Every `bbox` is `[left, top, right, bottom]`
+from 0 to 1 of the page as it is shown (CropBox and rotation), origin at the top left. `lines` is empty for a figure and
+for a page without a text layer.
+
+## Setting
+
+`VALUE_REVIEW_PARSER_URL`, the address of the MinerU service; empty for none. Compose sets it from `REVIEW_PARSER_URL`,
+by default its own `parser` container.

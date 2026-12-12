@@ -339,5 +339,8 @@ select.st-input { padding: 0 10px; }
 .pa-add { display: flex; gap: 24px; flex-wrap: wrap; padding: 18px 20px; background: #FFFFFF; border: 1px dashed var(--c-line-2); border-radius: 6px; font-size: 14px; }
 .pa-add pre { flex: 1 1 420px; min-width: 0; margin: 0; padding: 12px 14px; overflow: auto; background: var(--c-navy-dark); color: var(--c-nav-ink); border-radius: 6px; font-family: var(--c-mono); font-size: 13px; line-height: 1.55; }
 .pa-md { margin: 6px 0 0; padding: 12px 14px; max-height: 460px; overflow: auto; background: var(--c-soft); border: 1px solid var(--c-line-3); border-radius: 6px; font-family: var(--c-mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--c-ink); }
+.pa-job { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: #FFFFFF; border: 1px solid var(--c-line); border-radius: 6px; font-size: 14px; }
+.pa-bar { height: 6px; border-radius: 3px; background: var(--c-line-4); overflow: hidden; }
+.pa-bar > span { display: block; height: 100%; background: var(--c-navy); transition: width 0.3s; }
 .pa-note { padding: 10px 12px; border-radius: 6px; background: var(--c-line-4); color: var(--c-ink-2); font-size: 14px; }
 .pa-note.warn { background: var(--c-warn-bg); color: var(--c-warn-ink); }

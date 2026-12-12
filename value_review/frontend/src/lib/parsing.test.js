@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dateOf, noteOf, parserOf, sizeOf, statusOf } from './parsing.js';
+import { dateOf, jobText, newRunName, noteOf, parserOf, serviceText, sizeOf, statusOf } from './parsing.js';
 import { parseRoute, parsingHash, sectionOf } from './routes.js';
 
 const run = { set: 'tensile', name: 'm', parser: 'mineru', variant: 'pipeline', created_at: null, parsed: 2, stale: 0, missing: 0, incomplete: 0, no_pdf: 0, problem: null };
@@ -27,4 +27,23 @@ test('parsing: routes keep names with spaces, accents and slashes apart', () => 
   assert.deepEqual(parseRoute(hash), { view: 'parsing', set: 'acero ñ', run: 'mineru dec' });
   assert.equal(sectionOf(parseRoute(hash)), 'parsing');
   assert.deepEqual(parseRoute('#/parsing/a/%E0%A4%A'), { view: 'parsing', set: null, run: null });   // a broken address: the list
+});
+
+test('parsing: the job and the service in one line', () => {
+  const job = { running: true, stopping: false, total: 3, done: 1, paper: '8', failed: {}, problem: null };
+  assert.equal(jobText(job), 'Parsing paper 8 · 1 of 3 done');
+  assert.equal(jobText({ ...job, stopping: true, failed: { 7: 'x' } }), 'Parsing paper 8 · 1 of 3 done · 1 failed · stopping after this paper');
+  assert.equal(jobText({ ...job, running: false }), 'Stopped · 1 of 3 papers parsed');
+  assert.equal(jobText({ ...job, running: false, done: 2, failed: { 7: 'x' } }), 'Finished · 2 of 3 papers parsed · 1 failed');
+  assert.equal(jobText({ ...job, running: false, problem: 'The service stopped' }), 'The service stopped · 1 of 3 papers parsed');
+  const service = { configured: true, ready: true, parser: 'mineru', variant: 'basic', version: '4.0.12', device: 'cpu' };
+  assert.equal(serviceText(service), 'MinerU · basic 4.0.12 is ready without a GPU, so it is slow.');
+  assert.match(serviceText({ configured: false }), /No MinerU service is set/);
+  assert.match(serviceText({ configured: true, ready: false }), /not answering/);
+});
+
+test('parsing: a new run gets a free name', () => {
+  const runs = [{ set: 'a', name: 'MinerU 2026-12-12' }, { set: 'b', name: 'mineru 2026-12-12 (2)' }];
+  assert.equal(newRunName(runs, 'a', '2026-12-12'), 'mineru 2026-12-12 (2)');
+  assert.equal(newRunName(runs, 'c', '2026-12-12'), 'mineru 2026-12-12');
 });

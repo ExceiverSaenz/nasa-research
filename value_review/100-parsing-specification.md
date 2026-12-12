@@ -1,7 +1,8 @@
-# Specification · Parsing (read only)
+# Specification · Parsing (reading runs)
 
 **Reference** · Canvas "Extraction Review Tool", board Parsing; [60-workspace-specification.md](60-workspace-specification.md)
 (BR-W09 to BR-W11). Decisions taken with the user on 2026-12-11 (ADR-039, ADR-040).
+Making a run is in [103-parse-specification.md](103-parse-specification.md) (ADR-042).
 
 ## Objective
 
@@ -12,13 +13,14 @@ of it is used.
 
 - **In scope** · The Parsing tab between Schema and Extraction; the list of runs of `parsed\`; one run with its papers,
   their state and their text; out of date papers.
-- **Out of scope** · Running MinerU or another parser (OQ-W02), uploading a run from the page, drawing the layout blocks
+- **Out of scope** · Uploading a run from the page, drawing the layout blocks
   on the page, and showing the cropped images. How an extraction reads a run is BR-X14
   ([70-extraction-specification.md](70-extraction-specification.md)).
 
 ## Business rules
 
-- **BR-P01** · The tab only reads. Nothing is written in the workspace and no parser is imported.
+- **BR-P01** · Opening the tab, a run or a paper only reads. Nothing is written in the workspace and no parser is
+  imported. Only New parsing writes (BR-P08 to BR-P14).
 - **BR-P02** · A run is a folder `parsed\<set>\<run>\`. Its papers are its subfolders named by a number, together with
   the PDFs of `papers\<set>\`.
 - **BR-P03** · Each paper has one state:
@@ -54,5 +56,5 @@ of it is used.
 
 ## Open questions
 
-- OQ-W02 · Where parsing runs and which variant.
+- OQ-W02 · Closed by ADR-042: MinerU Basic, in a service of its own.
 - OQ-P01 · Closed by ADR-041: a paper that is not ready in the chosen parsing run is not extracted.

@@ -4,44 +4,43 @@ The answer (``extraction-answer``) is mapped to the format of the existing LLM r
 (``<paper>-pdf_with_feature_guide.json``, llm_baseline/extraction_prompt.md "Output contract"), so the ingest and Review
 work as they do today. Each value's quote is looked for in the PDF's text layer: first on the page the model gave, then on
 the other pages, then the value itself. Found: its box, normalised with the origin at the top left. Not found: the
-evidence keeps its page and has no box. The model's own text is kept as returned.
+evidence keeps its page and has no box. When the model read a parsed paper, the lines and the blocks of that paper are
+also searched (BR-X15). The model's own text is kept as returned.
 """
 import json
 import re
-import threading
 
 import pypdfium2 as pdfium
 
 from ...ingest import sha256_file
 from ...storage import atomic_write_bytes
+from .. import boxes
+from ..boxes import PDFIUM
 
-PDFIUM = threading.Lock()   # pdfium is not thread-safe: one search at a time
 MODE = 'api_pdf'
 
 
 def _norm(text):
-    return re.sub(r'\s+', ' ', text or '').strip()
+    return re.sub(r'[\s\x00]+', ' ', text or '').strip()   # pdfium never ends a search for a NUL
 
 
-def _box(textpage, start, count, width, height):
-    """The union of the boxes of ``count`` characters from ``start``, normalised, origin top left (CropBox at 0, 0)."""
-    boxes = [textpage.get_charbox(i) for i in range(start, start + count)]
-    boxes = [b for b in boxes if b[2] > b[0] or b[3] > b[1]] or boxes
-    left, bottom = min(b[0] for b in boxes), min(b[1] for b in boxes)
-    right, top = max(b[2] for b in boxes), max(b[3] for b in boxes)
-    clamp = lambda v: round(min(1.0, max(0.0, v)), 4)   # noqa: E731
-    return [clamp(left / width), clamp((height - top) / height), clamp(right / width), clamp((height - bottom) / height)]
+def _box(textpage, start, count, to_page):
+    """The union of the boxes of ``count`` characters from ``start``, on the page as it is shown."""
+    found = [textpage.get_charbox(i) for i in range(start, start + count)]
+    found = [b for b in found if b[2] > b[0] or b[3] > b[1]] or found
+    return boxes.union([boxes.shown_box(to_page, b) for b in found])
 
 
 class PdfText:
-    """The text pages of one PDF, opened once while one answer is mapped."""
-    def __init__(self, path):
+    """The text pages of one PDF, opened once while one answer is mapped. ``places``: the parsed paper the model read."""
+    def __init__(self, path, places=None):
+        self.places = places
         self.doc = pdfium.PdfDocument(str(path))
         self.count = len(self.doc)
         self._pages = {}
 
     def close(self):
-        for page, textpage in self._pages.values():
+        for page, textpage, _to_page in self._pages.values():
             textpage.close()
             page.close()
         self.doc.close()
@@ -53,8 +52,8 @@ class PdfText:
             return None
         if page_no not in self._pages:
             page = self.doc[page_no - 1]
-            self._pages[page_no] = (page, page.get_textpage())
-        page, textpage = self._pages[page_no]
+            self._pages[page_no] = (page, page.get_textpage(), boxes.frame(page))
+        _page, textpage, to_page = self._pages[page_no]
         searcher = textpage.search(needle, match_case=False)
         try:
             hit = searcher.get_next()
@@ -62,28 +61,27 @@ class PdfText:
             searcher.close()
         if not hit:
             return None
-        width, height = page.get_size()
-        return _box(textpage, hit[0], hit[1], width, height)
+        return _box(textpage, hit[0], hit[1], to_page)
 
     def locate(self, page_no, quote, value):
-        """(page, box, quality): ``exact`` on the given page, ``other_page``, ``value_only``, or ``not_found``."""
-        others = [p for p in range(1, self.count + 1) if p != page_no]
-        for text, quality in ((quote, 'exact'), (value, 'value_only')):
-            box = self.find(page_no, text)
+        """(page, box, quality): ``exact`` on the given page, ``lines`` or ``block`` of the parsed paper on that page,
+        ``other_page``, ``value_only``, or ``not_found``."""
+        for p in [page_no, *(p for p in range(1, self.count + 1) if p != page_no)]:
+            box, quality = self.find(p, quote), 'exact'
+            if not box and self.places:
+                box, quality = self.places.find(p, quote) or (None, None)
             if box:
-                return page_no, box, quality
-            if quality == 'exact':
-                for p in others:
-                    box = self.find(p, text)
-                    if box:
-                        return p, box, 'other_page'
+                return p, box, quality if p == page_no else 'other_page'
+        box = self.find(page_no, value)
+        if box:
+            return page_no, box, 'value_only'
         return (page_no if 1 <= page_no <= self.count else None), None, 'not_found'
 
 
-def to_result(answer, run, paper, pdf_path, set_name):
+def to_result(answer, run, paper, pdf_path, set_name, places=None):
     """The result file for one paper, as a dict (the baseline format)."""
     with PDFIUM:
-        text = PdfText(pdf_path)
+        text = PdfText(pdf_path, places)
         try:
             return _build(answer, run, paper, pdf_path, set_name, text)
         finally:
@@ -126,7 +124,8 @@ def _build(answer, run, paper, pdf_path, set_name, text):
                   'title': None, 'page_count': text.count, 'workbook_reference_id': None},
         'completion': {'status': completion['status'], 'pages_reviewed': [], 'pages_unreviewed': [], 'summary': completion['notes']},
         'feature_columns': used, 'records': records, 'regions': regions, 'evidence': evidence, 'observations': observations,
-        'workbook_targets': [], 'tool_notes': [f'Model {run["model"]}; read {read}; boxes placed by searching the quoted text in the PDF.'],
+        'workbook_targets': [], 'tool_notes': [f'Model {run["model"]}; read {read}; boxes placed by searching the quoted text in the PDF'
+                                                f'{" and in the lines and blocks of the parsed paper" if source != "pdf" else ""}.'],
         'limitations': [],
     }
 

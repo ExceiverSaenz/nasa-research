@@ -1,0 +1,8 @@
+# The MinerU service on an NVIDIA GPU; used together with compose.yaml (see there). It needs the NVIDIA driver, and on
+# Linux the NVIDIA Container Toolkit.
+services:
+  parser:
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]

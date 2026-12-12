@@ -39,3 +39,28 @@ export function noteOf(run, paper, manifestSha) {
   if (!paper.verified) return { warn: false, text: 'There is no manifest.json with the sha256 of the PDF, so the tool cannot tell whether the PDF changed after parsing.' };
   return null;
 }
+
+// The MinerU service in one line (GET /parsing-jobs).
+export function serviceText(service) {
+  if (!service.configured) return 'No MinerU service is set, so this tool cannot parse. Runs made elsewhere can be copied in.';
+  if (!service.ready) return 'The MinerU service is not answering. It may be starting, or it is not installed (README, Parsing with MinerU).';
+  const where = !service.device || service.device === 'cpu' ? 'without a GPU, so it is slow' : `on ${service.device}`;
+  return `${parserOf(service)} ${service.version} is ready ${where}.`;
+}
+
+// The job in one line: what is being parsed, or how the last one ended.
+export function jobText(job) {
+  const failed = Object.keys(job.failed).length;
+  const tail = failed ? ` · ${failed} failed` : '';
+  if (job.running) return `Parsing paper ${job.paper} · ${job.done} of ${job.total} done${tail}${job.stopping ? ' · stopping after this paper' : ''}`;
+  return `${job.problem || (job.done + failed < job.total ? 'Stopped' : 'Finished')} · ${job.done} of ${job.total} papers parsed${tail}`;
+}
+
+// A free name for a new run: "mineru 2026-12-12", then "mineru 2026-12-12 (2)".
+export function newRunName(runs, set, today) {
+  const taken = new Set(runs.filter((r) => r.set === set).map((r) => r.name.toLowerCase()));
+  for (let i = 1; ; i += 1) {
+    const name = `mineru ${today}${i > 1 ? ` (${i})` : ''}`;
+    if (!taken.has(name)) return name;
+  }
+}

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
-import { dateOf, parserOf, pathOf, statusOf } from '../lib/parsing.js';
+import { dateOf, parserOf, pathOf, serviceText, statusOf } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import AppHeader from './AppHeader.jsx';
+import { NewParsingDialog, ParsingJobStrip, useParsingJob } from './ParsingJob.jsx';
 
 const COLS = 'minmax(200px, 1.8fr) 110px minmax(150px, 1.2fr) 100px 120px minmax(160px, 1.3fr) 120px';
 const TREE = `parsed\\<set>\\<run>\\
@@ -10,18 +11,23 @@ const TREE = `parsed\\<set>\\<run>\\
   2\\markdown.md       the text of papers\\<set>\\2.pdf
   2\\middle.json       layout blocks
   2\\images\\
-  2\\manifest.json     sha256 of the PDF (optional)`;
+  2\\manifest.json     sha256 of the PDF (optional)
+  2\\lines.json        box of each line (optional)`;
 
-// Parsing (canvas Parsing.dc.html, the list): the runs of parsed\ in the workspace. They are made outside the tool and
-// only read here (ADR-040); opening the tab looks at the folder again.
+// Parsing (canvas Parsing.dc.html, the list): the runs of parsed\ in the workspace, made here by the MinerU service
+// (ADR-042) or copied in; opening the tab looks at the folder again.
 export default function Parsing() {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [set, setSet] = useState(null);   // null: all sets
 
+  const [adding, setAdding] = useState(false);
+  const reload = () => api.parsingRuns().then(setState).catch((e) => setError(e.message));
+  const { state: at, look } = useParsingJob(reload);
+
   useEffect(() => {
     document.title = 'Parsing · Tensile Data Review';
-    api.parsingRuns().then(setState).catch((e) => setError(e.message));
+    reload();
   }, []);
 
   const runs = state ? state.runs : [];
@@ -42,8 +48,10 @@ export default function Parsing() {
         {state && state.configured && <>
           <div className="pa-strip">
             <b>Workspace</b><span className="c-mono" style={{ overflowWrap: 'anywhere' }}>{state.shown_root}</span>
-            <span className="c-muted">Runs are made outside the tool for now (MinerU on Colab) and copied into <b>parsed\</b>, one folder per run. This tab only reads them.</span>
+            <span className="c-muted" style={{ flex: '1 1 260px' }}>{at ? serviceText(at.service) : 'Looking for the MinerU service…'}</span>
+            <button type="button" className="c-btn primary" disabled={!at || !at.service.ready || Boolean(at.job && at.job.running)} onClick={() => setAdding(true)}>New parsing</button>
           </div>
+          {at && at.job && <ParsingJobStrip job={at.job} look={look} />}
           <section className="c-card" aria-label="Parsing runs">
             <div className="c-toolbar">
               <span style={{ flex: '1 1 0', fontWeight: 600, color: '#071B3F' }}>{shown.length} parsing {shown.length === 1 ? 'run' : 'runs'}</span>
@@ -55,7 +63,7 @@ export default function Parsing() {
               <div className="c-grid-head" style={{ gridTemplateColumns: COLS }}>
                 <span>Run</span><span>Paper set</span><span>Parser</span><span>Date</span><span>Papers</span><span>Status</span><span>Used by</span>
               </div>
-              {shown.length === 0 && <div className="c-empty">No parsing runs yet. Copy one into the workspace as shown below.</div>}
+              {shown.length === 0 && <div className="c-empty">No parsing runs yet. Press New parsing, or copy a run into the workspace as shown below.</div>}
               {shown.map((r) => {
                 const status = statusOf(r);
                 return (
@@ -75,13 +83,14 @@ export default function Parsing() {
               })}
             </div></div>
           </section>
-          <section className="pa-add" aria-label="Add a parsing run">
+          <section className="pa-add" aria-label="Copy in a run">
             <div style={{ flex: '1 1 320px' }}>
-              <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 600, color: '#071B3F' }}>Add a parsing run</h2>
+              <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 600, color: '#071B3F' }}>Copy in a run made elsewhere</h2>
               <span className="c-muted">Copy the MinerU output into a new folder under <b>parsed\&lt;set&gt;\</b>, one subfolder per paper, named by the paper’s number. Open this tab again and the run is listed.</span>
             </div>
             <pre>{TREE}</pre>
           </section>
+          {adding && <NewParsingDialog runs={runs} service={at.service} onClose={() => setAdding(false)} onStarted={() => { setAdding(false); look(); reload(); }} />}
         </>}
       </main>
     </div>

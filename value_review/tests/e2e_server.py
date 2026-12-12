@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from value_review.__main__ import main as launch  # noqa: E402
 from value_review.ingest import ingest_run  # noqa: E402
+from value_review.tests.fake_parser import FakeParser  # noqa: E402
 from value_review.tests.fake_provider import FakeProvider  # noqa: E402
 from value_review.tests.test_ingest import make_pdf, result, sha  # noqa: E402
 
@@ -80,6 +81,7 @@ def main(argv=None):
     # next to the data so a browser test can type the own-server URL.
     fake = FakeProvider()
     os.environ.update(fake.env())
+    os.environ['VALUE_REVIEW_PARSER_URL'] = FakeParser().url   # and of the MinerU service (fake_parser.py)
     os.environ['VALUE_REVIEW_WARM_UP'] = '0'   # a test server starts in seconds; the SDK loads on the first model call
     (Path(args.root) / 'fake-provider.txt').write_text(fake.url, encoding='utf-8')
     extra = ['--workspace', str(build_workspace(args.root, data))] if args.with_workspace else []
