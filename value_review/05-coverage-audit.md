@@ -315,7 +315,8 @@ permissions are those of the user profile folder.
 | AC-W09 Settings | e2e "settings: the workspace folder…" | Covered |
 | AC-W10, AC-W11 (BR-W08) | `test_uploaded_pdfs_are_numbered…`, `test_numbering_continues…`, `test_upload_is_refused…`; e2e "settings: upload PDFs…" | Covered |
 | AC-W12 (BR-W09) | `test_a_parse_run_is_never_an_extraction` | Covered |
-| AC-W13, BR-W10, BR-W11 | Pending: the parsing feature (ADR-039, OQ-W02) | Not built |
+| AC-W13 (BR-W10) | `test_a_changed_pdf_is_out_of_date`; e2e `parsing.spec.js` | Covered |
+| BR-W11 | Reading `"input"`: `test_used_by_reads_the_extractions`. Extraction writing it: pending | Partial |
 | BR-W03, BR-W07 | `test_ids_are_stable_and_distinct`, `test_the_default_pair_is_hidden…`, `test_a_tampered_record_is_ignored` | Covered |
 
 Gaps: a load of many large papers is synchronous and shows only "Loading new papers…"; the "Another load is running"
@@ -376,3 +377,15 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-N12 try writes nothing | `test_try_writes_nothing` | Covered |
 | AC-N13 Review files untouched | `test_first_workflow` (digest before and after) | Covered |
 
+## Parsing (100-parsing-specification.md)
+
+| Criterion | Test | Result |
+|---|---|---|
+| AC-P01 no workspace, no runs | `test_no_workspace_or_no_parsed_folder`; e2e parsing | Covered |
+| AC-P02, AC-P03 list, open, read | `test_first_workflow`; e2e parsing | Covered |
+| AC-P04 PDF changed | `test_a_changed_pdf_is_out_of_date`; e2e parsing | Covered |
+| AC-P05 output as it comes from Colab | `test_output_as_it_comes_from_colab` | Covered |
+| AC-P06 incomplete, orphan or broken | `test_incomplete_and_orphan_folders`, `test_broken_files_do_not_break_the_page` | Covered |
+| AC-P07 used by | `test_used_by_reads_the_extractions` | Covered |
+| AC-P08 unknown names | `test_unknown_names_are_refused` | Covered |
+| BR-P01 nothing written | `test_nothing_is_written` | Covered |

@@ -43,7 +43,7 @@ opens each run in Review, beside the folder pairs used before.
   | Folder | Holds | Written by |
   |---|---|---|
   | `papers\<set>\<n>.pdf` | The original PDFs | Upload (BR-W08); never changed |
-  | `parsed\<set>\<parse-run>\` | One parsing of the set: text, tables and layout blocks per paper | Parsing (pending) |
+  | `parsed\<set>\<parse-run>\` | One parsing of the set: text, tables and layout blocks per paper | Copied in by hand for now; read in Parsing (ADR-040) |
   | `results\<set>\<run>\` | One extraction: `<n>-pdf_with_feature_guide.json` per paper | Extraction (ADR-028) |
 
   A parse run never goes in `results\`, and an extraction never goes in `parsed\`. One parse run can feed many
@@ -59,6 +59,7 @@ opens each run in Review, beside the folder pairs used before.
   | `<n>\images\` | Cropped figures and tables |
   | `<n>\manifest.json` | sha256 of the PDF used and of each file above |
 
+  `run.json` and `manifest.json` are optional while runs are made outside the tool (BR-P04).
   The files are kept as MinerU writes them; another parser has to be brought to this same form. A paper whose PDF no
   longer matches the sha256 in its manifest is shown as out of date, never parsed again on its own.
 - **BR-W11** · An extraction's `run.json` says what the model read: `"input": "pdf"` (today's behaviour) or
@@ -80,7 +81,7 @@ opens each run in Review, beside the folder pairs used before.
 | AC-W10 | A set with papers 7 and 9, or a new set | Upload PDFs | Saved as 10, 11… (or 1, 2…); none replaced; the set shows the new count |
 | AC-W11 | A name with a slash or a dot first, a file that is not a PDF or too large, or no workspace | Upload | Refused with its reason (400, 413, 409); nothing written |
 | AC-W12 | A `parsed\<set>\<parse-run>\` folder | Load | It is not listed as an extraction; the runs of `results\` are unchanged (pending: parsing) |
-| AC-W13 | A parsed paper whose PDF changed | Open its parse run | Shown as out of date; not parsed again (pending: parsing) |
+| AC-W13 | A parsed paper whose PDF changed | Open its parse run | Shown as out of date; not parsed again |
 
 ## Consequence to know
 

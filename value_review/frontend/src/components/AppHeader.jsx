@@ -12,12 +12,13 @@ export function GearIcon() {
 
 export const SECTIONS = [
   ['schema', 'Schema', '#/schemas'],
+  ['parsing', 'Parsing', '#/parsing'],
   ['extraction', 'Extraction', '#/extraction'],
   ['review', 'Review', '#/review'],
   ['normalize', 'Normalize', '#/normalize'],
 ];
 
-// The navy top bar of every section page (canvas boards): TD, the tool's name, the four sections, the gear (the
+// The navy top bar of every section page (canvas boards): TD, the tool's name, the five sections, the gear (the
 // Settings page) and the profile's initials and display name.
 export default function AppHeader({ section, onNavigate }) {
   const profile = useProfile();

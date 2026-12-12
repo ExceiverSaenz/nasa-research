@@ -5,11 +5,13 @@ import ReviewRuns from './components/ReviewRuns.jsx';
 import SchemaEditor from './components/SchemaEditor.jsx';
 import SchemaList from './components/SchemaList.jsx';
 import BoardPage from './components/BoardPage.jsx';
+import Parsing from './components/Parsing.jsx';
+import ParsingRun from './components/ParsingRun.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
 import { api, setSource } from './lib/api.js';
 import { parseRoute as parseHash, reviewHash, stepBack } from './lib/routes.js';
 
-// Hash routes (lib/routes.js): the four canvas sections and Settings.
+// Hash routes (lib/routes.js): the five sections and Settings.
 const parseRoute = () => parseHash(window.location.hash);
 
 // Each history entry the app reaches gets an increasing stamp in history.state, so a navigation that must be undone
@@ -69,6 +71,7 @@ export default function App() {
   if (route.view === 'schemas') return <SchemaList />;
   if (route.view === 'schema') return <SchemaEditor key={route.schema} schemaId={route.schema} />;
   if (route.view === 'settings') return <SettingsPage tab={route.tab} />;
+  if (route.view === 'parsing') return route.run ? <ParsingRun key={`${route.set}/${route.run}`} set={route.set} name={route.run} /> : <Parsing />;
   if (route.view === 'extraction') return <BoardPage key="extraction" board="extraction" section="extraction" />;
   if (route.view === 'normalize') {
     const step = route.step === 'validate' || route.step === 'results' ? route.step : 'rules';

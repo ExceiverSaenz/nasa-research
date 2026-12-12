@@ -1,0 +1,120 @@
+import React, { useEffect, useState } from 'react';
+import { api } from '../lib/api.js';
+import { STATE, dateOf, noteOf, parserOf, pathOf, sizeOf } from '../lib/parsing.js';
+import { parsingHash } from '../lib/routes.js';
+import AppHeader from './AppHeader.jsx';
+
+const COLS = '52px minmax(160px, 1fr) 52px 56px 60px 120px';
+const num = (n) => (n === null || n === undefined ? '—' : n);
+
+// One parsing run (canvas Parsing.dc.html, "run"): its papers, and the text of the one picked. Read only (ADR-040).
+export default function ParsingRun({ set, name }) {
+  const [run, setRun] = useState(null);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [sel, setSel] = useState(null);
+
+  useEffect(() => {
+    document.title = `${name} · Parsing · Tensile Data Review`;
+    api.parsingRun(set, name).then((r) => {
+      setRun(r);
+      const first = r.papers.find((p) => p.state === 'stale') || r.papers.find((p) => p.state === 'ok') || r.papers[0];
+      setSel(first ? first.paper : null);
+    }).catch((e) => setError(e.message));
+  }, [set, name]);
+
+  const filters = run ? [['all', 'All', run.papers.length], ['stale', 'Out of date', run.stale], ['missing', 'Not parsed', run.missing],
+    ['incomplete', 'No text file', run.incomplete], ['no_pdf', 'No PDF', run.no_pdf]].filter(([k, , n]) => n || ['all', 'stale', 'missing'].includes(k)) : [];
+  const shown = run ? run.papers.filter((p) => filter === 'all' || p.state === filter) : [];
+  const cur = run && run.papers.find((p) => p.paper === sel);
+
+  return (
+    <div>
+      <AppHeader section="parsing" />
+      <main className="c-page">
+        <div className="c-head">
+          <nav aria-label="Breadcrumb" className="c-crumbs"><a href={parsingHash()}>Parsing</a><span aria-hidden="true">›</span><span aria-current="page">{name}</span></nav>
+          <h1 className="c-h1">{name}</h1>
+          {run && <p className="c-lead wide">{parserOf(run)} · {run.version || 'unknown version'} · paper set {run.set}{run.created_at ? ` · ${dateOf(run)}` : ''} · <span className="c-mono">{pathOf(run)}</span></p>}
+        </div>
+        {error && <div className="c-error" role="alert">{error}</div>}
+        {!run && !error && <p className="c-note" role="status">Reading the run…</p>}
+        {run && <>
+          {run.problem && <div className="c-error" role="alert">{run.problem}</div>}
+          <div className="c-tiles">
+            {[['Parsed', run.parsed, `of ${run.pdfs} PDFs in the set`],
+              ['Out of date', run.stale, run.unverified ? `${run.unverified} cannot be checked: no manifest.json` : 'The PDF changed after parsing'],
+              ['Not parsed', run.missing, 'PDFs with no folder in this run'],
+              ['Used by', run.used_by.length, run.used_by.join(', ') || 'No extraction reads it yet']].map(([k, v, n]) => (
+              <div key={k} className="c-tile"><span className="k">{k}</span><span className="v">{v}</span><span className="n">{n}</span></div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <section className="c-card" aria-label="Papers" style={{ flex: '1 1 560px', minWidth: 0 }}>
+              <div className="c-toolbar"><div role="group" aria-label="Show" className="c-chips">
+                {filters.map(([k, label, n]) => <button key={k} type="button" className="c-chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{label} {n}</button>)}
+              </div></div>
+              <div className="no-scrollbar" role="region" aria-label="Papers list" tabIndex={0} style={{ overflow: 'auto', maxHeight: 'max(420px, calc(100vh - 240px))' }}><div style={{ minWidth: 600 }}>
+                <div className="c-grid-head" style={{ gridTemplateColumns: COLS, gap: 12, position: 'sticky', top: 0, zIndex: 2, background: '#FFFFFF' }}>
+                  <span>Paper</span><span>Title</span><span>Pages</span><span>Tables</span><span>Figures</span><span>Status</span>
+                </div>
+                {shown.length === 0 && <div className="c-empty">No papers here.</div>}
+                {shown.map((p) => (
+                  <button key={p.paper} type="button" className="c-row" aria-pressed={p.paper === sel} onClick={() => setSel(p.paper)}
+                    style={{ gridTemplateColumns: COLS, gap: 12, background: p.paper === sel ? '#E6EEFB' : undefined }}>
+                    <span className="c-mono">{p.paper}</span>
+                    <span className="c-ell" title={p.title || undefined} style={{ fontWeight: p.paper === sel ? 600 : 400, color: p.title ? undefined : '#4A5568' }}>{p.title || '—'}</span>
+                    <span className="c-mono c-muted">{num(p.pages)}</span><span className="c-mono c-muted">{num(p.tables)}</span><span className="c-mono c-muted">{num(p.figures)}</span>
+                    <span className="c-status"><span className="c-dot" aria-hidden="true" style={{ background: STATE[p.state].dot }} />{STATE[p.state].text}</span>
+                  </button>
+                ))}
+              </div></div>
+            </section>
+            {cur && <PaperPanel key={cur.paper} run={run} paper={cur} />}
+          </div>
+          <p className="c-note">The tool never parses a paper again. To update one, parse it outside and replace its folder, or copy a new run.</p>
+        </>}
+      </main>
+    </div>
+  );
+}
+
+function PaperPanel({ run, paper }) {
+  const [got, setGot] = useState(null);
+  const [error, setError] = useState('');
+  const here = paper.state !== 'missing';
+  useEffect(() => {
+    let on = true;   // the answer of a paper no longer shown is dropped
+    if (here) api.parsedPaper(run.set, run.name, paper.paper).then((r) => on && setGot(r)).catch((e) => on && setError(e.message));
+    return () => { on = false; };
+  }, [run.set, run.name, paper.paper, here]);
+  const note = noteOf(run, paper, got && got.manifest_sha256);
+
+  return (
+    <aside className="c-card" aria-label="Paper" style={{ flex: '1 1 420px', minWidth: 0 }}>
+      <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid #E3E8EF' }}>
+        <span className="eyebrow" style={{ color: '#4A5568' }}>Paper {paper.paper}</span>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#071B3F', overflowWrap: 'anywhere' }}>{paper.title || `${paper.paper}.pdf`}</h2>
+      </div>
+      <div style={{ padding: '14px 20px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {note && <div role="status" className={`pa-note${note.warn ? ' warn' : ''}`}>{note.text}</div>}
+        {error && <div className="c-error" role="alert">{error}</div>}
+        {here && !got && !error && <span className="c-muted">Reading the text…</span>}
+        {got && got.markdown !== null && <div>
+          <span id="md-l" style={{ fontWeight: 600 }}>markdown.md</span>
+          <pre className="pa-md" tabIndex={0} role="region" aria-labelledby="md-l">{got.markdown}</pre>
+          {got.truncated && <span className="c-muted" style={{ fontSize: 13 }}>Only the first part is shown. The file in the workspace is complete.</span>}
+        </div>}
+        {got && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontWeight: 600 }}>Files</span>
+          {got.files.map((f) => (
+            <div key={f.name} style={{ display: 'flex', gap: 8, fontSize: 13 }}>
+              <span className="c-mono" style={{ flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere' }}>{f.name}{f.name.endsWith('\\') ? ` · ${f.files} files` : ''}</span><span className="c-muted">{sizeOf(f.bytes)}</span>
+            </div>
+          ))}
+          {got.pdf_sha256 && <span className="c-muted" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>sha256 of the PDF: <span className="c-mono">{got.pdf_sha256}</span></span>}
+        </div>}
+      </div>
+    </aside>
+  );
+}
