@@ -20,6 +20,7 @@
     },
     "model": { "type": ["string", "null"], "maxLength": 210, "description": "<provider>:<model>, as in GET /models." },
     "key_id": { "type": ["string", "null"], "pattern": "^k_[0-9a-f]{8}$" },
+    "input": { "type": "string", "pattern": "^(pdf|parsed/.+)$", "maxLength": 210, "description": "What the model reads: the whole PDF, or the text of a parsing run (BR-X14). Missing: pdf." },
     "status": { "enum": ["draft", "running", "paused", "complete", "cancelled"] },
     "created_at": { "type": "string", "format": "date-time" },
     "created_by": { "type": "string", "minLength": 1, "maxLength": 80 },

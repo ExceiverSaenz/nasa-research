@@ -45,6 +45,7 @@ class Answer:
     output_tokens: int
     usd: float | None
     seconds: float
+    text_sha256: str | None = None   # of the parsed text the model read; None when it read the PDF
 
 
 def price(provider, model):
@@ -146,6 +147,14 @@ def extract(provider, model, key, prompt, pdf_path, timeout):
              'openai': [{'type': 'input_file', 'filename': Path(pdf_path).name, 'file_data': f'data:application/pdf;base64,{pdf}'},
                         {'type': 'input_text', 'text': prompt}]}
     return _call(provider, model, key, parts[provider], 'extraction-answer', timeout, 'paper')
+
+
+def extract_text(provider, model, key, prompt, text, timeout):
+    """The model's answer for one paper given as text (a parsing run, ADR-041). Raises ModelError."""
+    if provider not in ('anthropic', 'openai'):
+        raise ModelError('provider_pending', f'Runs with {providers.label(provider)} models come in a later version.', False)
+    kind = 'text' if provider == 'anthropic' else 'input_text'
+    return _call(provider, model, key, [{'type': kind, 'text': text}, {'type': kind, 'text': prompt}], 'extraction-answer', timeout, 'paper')
 
 
 def complete(provider, model, key, prompt, answer_schema, timeout, subject='batch'):

@@ -1306,3 +1306,39 @@ shown as unknown.
 ### Verification
 
 `test_parsing.py`, `parsing.test.js`, e2e `parsing.spec.js`.
+
+## ADR-041 · An extraction reads the PDFs or one parsing run, never a mix
+
+**Status** · Accepted (the user asked for the feature; the treatment of papers that are not ready is the tool's default)
+**Date** · 2026-12-12
+**Reference** · BR-X14, BR-W11, AC-X18 to AC-X22; closes OQ-P01
+
+### Context
+
+Parsing runs could be read in their tab but not used. Comparing a model on PDFs with the same model on parsed text is a
+purpose of the tool, and each value needs its PDF page to be shown in Review.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| A paper that is not ready is left out, with the reason (chosen) | Every result of a run has the same input | Those papers need another parsing, or another run |
+| Read its PDF instead | No paper left out | Mixes two methods in one run; the comparison is lost without notice |
+| Send the Markdown as it is | Nothing to add | It does not say where pages begin |
+| Mark the pages from `middle.json` (chosen) | The model can give the page; the text is otherwise unchanged | A page with only figures gets no mark |
+
+### Decision and rationale
+
+Setup chooses the input of the whole run. The tool adds its own note after the saved prompt, so a prompt written for the
+PDF also works with text. Boxes keep coming from the PDF's text layer.
+
+### Consequences
+
+- Values that are only in a figure are not found when reading parsed text.
+- A quote that the parser wrote differently from the PDF (formulas, table cells) may have no box.
+- The layout boxes of `middle.json` are not used to place values yet.
+
+### Verification
+
+`test_extraction_parsed.py`, `extractionInput.test.js`, e2e `extraction.spec.js`. On four real MinerU 4.0.12 outputs, 59
+of 60 pages were marked.

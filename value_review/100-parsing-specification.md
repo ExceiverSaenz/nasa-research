@@ -13,7 +13,8 @@ of it is used.
 - **In scope** · The Parsing tab between Schema and Extraction; the list of runs of `parsed\`; one run with its papers,
   their state and their text; out of date papers.
 - **Out of scope** · Running MinerU or another parser (OQ-W02), uploading a run from the page, drawing the layout blocks
-  on the page, showing the cropped images, and Extraction reading a parsing run (BR-W11 is only read here).
+  on the page, and showing the cropped images. How an extraction reads a run is BR-X14
+  ([70-extraction-specification.md](70-extraction-specification.md)).
 
 ## Business rules
 
@@ -54,4 +55,4 @@ of it is used.
 ## Open questions
 
 - OQ-W02 · Where parsing runs and which variant.
-- OQ-P01 · What Extraction reads for a paper with no folder in the chosen parsing run (the whole PDF, or nothing).
+- OQ-P01 · Closed by ADR-041: a paper that is not ready in the chosen parsing run is not extracted.

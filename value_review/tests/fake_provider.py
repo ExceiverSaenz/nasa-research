@@ -121,9 +121,10 @@ class FakeProvider:
                 pdf = next((p.get('source', {}).get('data') or p.get('file_data', '').split(',', 1)[-1]
                             for p in parts if p.get('type') in ('document', 'input_file')), '')
                 raw = base64.b64decode(pdf) if pdf else b''
-                text = next((p.get('text') for p in parts if p.get('type') in ('text', 'input_text')), '')
+                texts = [p.get('text') or '' for p in parts if p.get('type') in ('text', 'input_text')]
+                text = texts[-1] if texts else ''   # the prompt; a parsed paper comes before it
                 outer.requests.append({'provider': provider, 'path': self.path, 'headers': headers, 'model': body.get('model'),
-                                       'prompt': text, 'pdf_bytes': len(raw), 'format': body.get('output_config') or body.get('text')})
+                                       'prompt': text, 'paper_text': texts[0] if len(texts) > 1 else None, 'pdf_bytes': len(raw), 'format': body.get('output_config') or body.get('text')})
                 failure = outer.failures.pop(0) if outer.failures else None
                 if failure == 'slow':
                     time.sleep(outer.delay)

@@ -17,6 +17,7 @@ papers before paying for the whole set, follows the run, and reviews the results
   on all or chosen papers; progress, pause, resume, cancel, retries, per-paper failure and Retry; estimate and actual
   cost and time; the warning limit and key limits; read only after launch; copy, rename (name only), delete; Open in
   Review; Anthropic and OpenAI models.
+- **Also in scope** · Reading a parsing run instead of the PDFs (ADR-041).
 - **Out of scope** · The assistant that proposes prompt changes (PEND-06), Google and own-server models, renaming the
   results folder, the "Older schema" offer in copies, element families whose members vary (canvas "Still open").
 
@@ -53,6 +54,12 @@ papers before paying for the whole set, follows the run, and reviews the results
   Test once a prompt version is saved, Launch once a test of that version is done. Changing the prompt text or saving a
   new version voids the test, so Test must be run again. A step that is not open shows why. A launched run keeps all
   four steps open, to read.
+- **BR-X14** · A run reads the whole PDFs (the default) or the text of one parsing run of its paper set. With a parsing
+  run the model receives the paper's Markdown, with a mark where each PDF page begins, and no PDF and no figures. A paper
+  whose state in Parsing is not `ok` (not parsed, no text, out of date) is not tested or extracted, says why, and is
+  never read from its PDF instead, so every result of a run comes from the same input. The choice is read only after the
+  first launch; changing the paper set returns it to the PDFs; changing it voids the test (BR-X13). Boxes are still
+  placed by looking for the quote in the PDF (BR-X12).
 
 ## Acceptance criteria
 
@@ -75,6 +82,11 @@ papers before paying for the whole set, follows the run, and reviews the results
 | AC-X15 | A value whose quote is on its page | Results written | Evidence on that page with a box; a quote not found has no box |
 | AC-X16 | An OpenAI model | Estimate | Cost unknown, and the key's limit cannot be checked |
 | AC-X17 | A new draft run | Look at the steps | Test and Launch are closed, Prompt is open; after saving a prompt Test opens; after a test Launch opens |
+| AC-X18 | A set with a parsing run, 1 of 3 papers ready | Choose it in Setup | Says which papers will not be extracted; only the ready one can be tested or launched |
+| AC-X19 | That run | Launch | The model gets the marked text and no PDF; `run.json` has `"input": "parsed/<run>"`; Parsing counts it in "Used by" |
+| AC-X20 | A draft | Choose a parsing run that the set does not have | 422; choosing another paper set returns the input to the PDFs |
+| AC-X21 | The parsing run was removed, or has no ready paper | Open Setup or launch | Blocked, with the reason |
+| AC-X22 | A parsed paper without page marks, and one not parsed | Test them | The first: the model gives page 0 and the page comes from finding the quote in the PDF; the second: 422 |
 
 ## Constraints and references
 

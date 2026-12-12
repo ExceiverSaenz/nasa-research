@@ -1,5 +1,7 @@
 // Extraction on the service (70-extraction-specification.md): the first workflow end to end against the local fake
 // provider (tests/fake_provider.py), started by tests/e2e_server.py with a workspace. No real provider is called.
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect } from './fixtures.js';
 
 test.use({ withWorkspace: true });
@@ -24,7 +26,7 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   // Setup
   const setup = page.getByRole('region', { name: 'Setup' });
   await expect(setup.getByLabel('Paper set')).toHaveValue('tensile');
-  await expect(setup.getByLabel('Model')).toHaveValue('anthropic:claude-opus-5-5');
+  await expect(setup.getByLabel('Model', { exact: true })).toHaveValue('anthropic:claude-opus-5-5');
   await expect(setup.getByLabel('API key')).toContainText('Lab · ending in 0001');
   await expect(setup).toContainText('results\\tensile\\new-run\\');
   await setup.getByLabel('Run name').fill('Opus test');
@@ -93,4 +95,34 @@ test('Setup says what blocks a run and links to Settings', async ({ page, server
   await expect(setup.getByRole('alert').first()).toContainText('Choose a model.');
   await expect(setup.getByRole('alert').first().getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '#/settings');
   await expect(setup.getByRole('button', { name: 'Next: design the prompt' })).toBeDisabled();
+});
+
+test('a run can read a parsing run instead of the PDFs; papers without text are left out', async ({ page, server }) => {   // AC-X18, AC-X19
+  await setUp(server);
+  const dir = path.join(server.root, 'workspace', 'parsed', 'tensile', 'mineru dec', '8');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'markdown.md'), '# Title of paper 8\n\nYield strength 710 MPa');
+  await page.goto('/#/extraction');
+  await page.getByRole('button', { name: '+ New run' }).click();
+  const setup = page.getByRole('region', { name: 'Setup' });
+  await expect(setup.getByLabel('The model reads')).toHaveValue('pdf');
+  await setup.getByLabel('The model reads').selectOption({ label: 'Parsed text · mineru dec (1 of 3 papers ready)' });
+  await expect(setup.getByRole('status')).toContainText('2 papers will not be extracted because they have no up-to-date text in this parsing run: 7, 9.');
+  await expect(setup.getByRole('link', { name: 'See this parsing run' })).toHaveAttribute('href', '#/parsing/tensile/mineru%20dec');
+  await setup.getByRole('button', { name: 'Next: design the prompt' }).click();
+  await page.getByRole('button', { name: 'Write the prompt' }).click();
+  await page.getByRole('region', { name: 'Prompt' }).getByRole('button', { name: 'Save version' }).click({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Next: test on a few papers' }).click();
+  const choose = page.getByRole('region', { name: 'Choose papers' });
+  await expect(choose.getByRole('checkbox').nth(0)).toBeDisabled();   // 7 is not parsed
+  await expect(choose.getByRole('checkbox').nth(1)).toBeChecked();
+  await page.getByRole('button', { name: 'Run test on 1 paper' }).click();
+  await expect(page.getByRole('region', { name: 'Test results' })).toContainText('710 ± 25 MPa', { timeout: 30000 });
+  await page.getByRole('button', { name: 'Looks good: go to launch' }).click();
+  const launch = page.getByRole('complementary', { name: 'Launch' });
+  await expect(launch).toContainText('Parsed text · mineru dec');
+  await launch.getByRole('button', { name: 'Extract 1 paper' }).click();
+  await expect(launch.getByRole('heading', { name: 'Run finished' })).toBeVisible({ timeout: 20000 });
+  await page.goto('/#/parsing');
+  await expect(page.getByRole('button', { name: /mineru dec/ })).toContainText('1 extraction');
 });

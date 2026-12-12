@@ -3,7 +3,8 @@
 // (src/boards/extraction.logic.js), which ran on sample data. Runs a poll while a test or a launch is in progress.
 import { DCLogic } from '../dc/DcBoard.jsx';
 import { api } from '../lib/api.js';
-import { actualText, diffLines, estimateText, mdBlocks, paperStatus, runStatus } from './text.js';
+import { parsingHash } from '../lib/routes.js';
+import { actualText, diffLines, estimateText, inputLabel, inputOptions, mdBlocks, paperStatus, runStatus, unreadText } from './text.js';
 
 const WHEN = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const MODEL_CODES = ['no_model', 'model_unavailable', 'provider_pending'];
@@ -184,7 +185,7 @@ export default class ExtractionLogic extends DCLogic {
   async updateEstimate() {
     const id = this.state.runId;
     const papers = this.targets();
-    const key = `${id}:${papers.join(',')}`;
+    const key = `${id}:${(this.state.run || {}).input}:${papers.join(',')}`;
     if (!id || key === this.state.estimateFor) return;
     this.setState({ estimateFor: key });
     try {
@@ -327,11 +328,13 @@ export default class ExtractionLogic extends DCLogic {
     // test
     const nTest = Object.values(st.testSel).filter(Boolean).length;
     const testPicked = st.papers.filter((p) => st.testSel[p.paper]).map((p) => p.paper);
+    const firstReady = st.papers.find((p) => p.status !== 'not_parsed');
     const testing = !!st.test && st.test.status === 'running';
     const testRows = st.papers.map((p) => {
       const on = !!st.testSel[p.paper];
       return {
-        file: `${p.paper}.pdf`, title: p.title || '', pages: p.pages == null ? '—' : String(p.pages), on, off: (!on && nTest >= 3) || testing, op: !on && nTest >= 3 ? 0.5 : 1,
+        file: `${p.paper}.pdf`, title: p.title || '', pages: p.pages == null ? '—' : String(p.pages), on, off: (!on && nTest >= 3) || testing || p.status === 'not_parsed', op: (!on && nTest >= 3) || p.status === 'not_parsed' ? 0.5 : 1,
+        note: p.status === 'not_parsed' ? paperStatus(p).s : `${p.pages == null ? '—' : p.pages} pages`,
         toggle: () => this.setState({ testSel: { ...st.testSel, [p.paper]: !on } }),
       };
     });
@@ -373,12 +376,14 @@ export default class ExtractionLogic extends DCLogic {
     const nProt = st.papers.filter((p) => p.reviewed && p.status !== 'done').length;
     const est = st.estimate;
     const results = back(r.results_folder);
+    const parsedName = r.input === 'pdf' ? null : r.input.slice('parsed/'.length);
+    const unread = st.papers.filter((p) => p.status === 'not_parsed');
 
     return {
       ...base,
       run: {
-        name: r.name, summary: `${r.set} · ${r.schema_name || r.schema_ref.id} v${r.schema_ref.version} · ${model ? model.name : (r.model ? r.model.split(':')[1] : 'no model')}${r.copied_from ? ' · copy' : ''}`,
-        setId: r.set, schemaId: ownRef, modelId: r.model || '', keyId: r.key_id || '', schemaName: `${r.schema_name || r.schema_ref.id} · v${r.schema_ref.version}`,
+        name: r.name, summary: `${r.set} · ${r.schema_name || r.schema_ref.id} v${r.schema_ref.version} · ${model ? model.name : (r.model ? r.model.split(':')[1] : 'no model')}${parsedName ? ` · reads ${parsedName}` : ''}${r.copied_from ? ' · copy' : ''}`,
+        setId: r.set, input: r.input, schemaId: ownRef, modelId: r.model || '', keyId: r.key_id || '', schemaName: `${r.schema_name || r.schema_ref.id} · v${r.schema_ref.version}`,
         modelName: model ? model.name : (r.model || '—'), papersPath: `papers\\${r.set}\\`, nPdfs: set ? String(set.pdfs) : '—', resultsPath: results,
       },
       tabs, tabSetup: st.tab === 'setup', tabPrompt: st.tab === 'prompt', tabTest: st.tab === 'test', tabLaunch: st.tab === 'launch',
@@ -386,6 +391,11 @@ export default class ExtractionLogic extends DCLogic {
       onName: (e) => this.editName(e.target.value),
       setOptions: st.sets.map((s) => ({ id: s.name, name: `${s.name} (${s.pdfs} PDFs)` })).concat(setOf(r.set) ? [] : [{ id: r.set, name: `${r.set} (not found)` }]),
       onSet: (e) => { this.setState({ pick: {}, test: null, testSel: {} }); this.edit({ set: e.target.value }).then(() => this.refresh(false)); },
+      inputOptions: inputOptions(r.input, set), inputLabel: inputLabel(r.input), inputParsed: !!parsedName, inputLink: parsedName ? parsingHash(r.set, parsedName) : '',
+      inputHelp: parsedName ? 'The model gets the text of each paper instead of its PDF. Figures are not included, so values shown only in a figure are not found.'
+        : `The model gets each PDF, with its figures.${set && set.parsing && set.parsing.length ? ' This set also has parsing runs: choose one to send its text instead.' : ''}`,
+      hasUnread: !!parsedName && unread.length > 0 && unread.length < st.papers.length, unreadText: unreadText(unread),
+      onInput: (e) => { this.setState({ pick: {}, test: null, testSel: {} }); this.edit({ input: e.target.value }).then(() => this.refresh(false)); },
       schemaOptions, onSchema: (e) => { const [id, v] = e.target.value.split('@'); this.edit({ schema_id: id, schema_version: Number(v) }).then(() => this.refresh(true)); },
       modelOptions, onModel: (e) => this.edit({ model: e.target.value || null }),
       keyOptions, onKey: (e) => this.edit({ key_id: e.target.value || null }),
@@ -418,7 +428,7 @@ export default class ExtractionLogic extends DCLogic {
       backdropClose: (e) => { if (e && e.target === e.currentTarget) this.setState({ promptOpen: false }); },
       promptStats: `${st.instr.split('\n').length} lines · ${st.instr.trim() ? st.instr.trim().split(/\s+/).length : 0} words · click to open`,
       testOff: !!need.test, testOp: need.test ? 0.5 : 1, testHint: need.test,
-      toTest: () => need.test || this.setState({ tab: 'test', testSel: nTest ? st.testSel : (st.papers[0] ? { [st.papers[0].paper]: true } : {}) }),
+      toTest: () => need.test || this.setState({ tab: 'test', testSel: nTest ? st.testSel : (firstReady ? { [firstReady.paper]: true } : {}) }),
       openHistory: () => { this.setState({ dlg: { t: 'history' }, hmode: 'compare' }); const first = st.pvers[1] || st.pvers[0]; this.pickVersion(first ? first.n : null); },
       noHistory: st.pvers.length === 0, historyOp: st.pvers.length === 0 ? 0.5 : 1,
       ...this.history(locked),
