@@ -97,5 +97,5 @@ pair.
 ## Open questions
 
 - OQ-W01 · Whether renamed or removed runs should offer to move their reviews to the new folder.
-- OQ-W02 · Where parsing runs (imported results, a local container, Colab, or the MinerU API) and which variant
+- OQ-W02 · Closed by ADR-042 (a service of its own, MinerU Basic). Was: where parsing runs (imported results, a local container, Colab, or the MinerU API) and which variant
   (pipeline, VLM or both). The folder above holds the output in every case.

@@ -1,4 +1,4 @@
-# Interface Contract · Parsing (read only)
+# Interface Contract · Parsing (reading runs)
 
 **Provider** · the review service (`service/parsing.py`)
 **Consumers** · the Parsing tab; later Extraction
@@ -13,12 +13,13 @@
 | `run.json` | `{"parser", "variant", "version", "created_at"}`, texts; `created_at` starts with `YYYY-MM-DD` | No |
 | `<n>/markdown.md`, or `<n>/native/markdown.md` as MinerU 4 writes it | UTF-8 text | For state `ok` |
 | `<n>/middle.json` | MinerU 4: `metadata.producer.{name, version}`, `pages[].blocks[].type` | No |
+| `<n>/lines.json` | Line boxes ([104](104-parse-interface-contract.md)); computed when missing | No |
 | `<n>/manifest.json` | `{"pdf_sha256": "<64 hex>"}`; other keys are ignored | No |
 
 ## Operations
 
 - **`GET /parsing`** (OP-P01) → `{configured, shown_root, runs: [run]}`, where run is `{set, name, parser, variant,
-  version, created_at, pdfs, parsed, stale, missing, incomplete, no_pdf, unverified, used_by: [name], problem}`.
+  version, created_at, pdfs, parsed, stale, missing, incomplete, no_pdf, unverified, made_here, used_by: [name], problem}`. `made_here`: the tool made the run (104).
   `parsed` counts `ok` and `stale`; `unverified` counts `ok` without a manifest; unknown texts are null.
 - **`GET /parsing/{set}/{run}`** (OP-P02) → the run plus `papers: [{paper, state, verified, title, pages, tables,
   figures}]`, in number order. States: BR-P03.

@@ -1,4 +1,4 @@
-# Repository Context · Parsing (read only)
+# Repository Context · Parsing (reading runs)
 
 **Reference** · [100-parsing-specification.md](100-parsing-specification.md),
 [102-parsing-interface-contract.md](102-parsing-interface-contract.md), ADR-039, ADR-040.

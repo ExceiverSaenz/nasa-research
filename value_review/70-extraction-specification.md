@@ -54,6 +54,9 @@ papers before paying for the whole set, follows the run, and reviews the results
   Test once a prompt version is saved, Launch once a test of that version is done. Changing the prompt text or saving a
   new version voids the test, so Test must be run again. A step that is not open shows why. A launched run keeps all
   four steps open, to read.
+- **BR-X15** · With a parsing run, a quote that the plain search does not find on a page is looked for in the lines of
+  the parsed paper, then in its blocks, comparing only letters and digits. The evidence gets the box of those lines
+  (`lines`) or of the block (`block`). Quotes under 6 letters and digits are not looked for this way.
 - **BR-X14** · A run reads the whole PDFs (the default) or the text of one parsing run of its paper set. With a parsing
   run the model receives the paper's Markdown, with a mark where each PDF page begins, and no PDF and no figures. A paper
   whose state in Parsing is not `ok` (not parsed, no text, out of date) is not tested or extracted, says why, and is
@@ -86,6 +89,8 @@ papers before paying for the whole set, follows the run, and reviews the results
 | AC-X19 | That run | Launch | The model gets the marked text and no PDF; `run.json` has `"input": "parsed/<run>"`; Parsing counts it in "Used by" |
 | AC-X20 | A draft | Choose a parsing run that the set does not have | 422; choosing another paper set returns the input to the PDFs |
 | AC-X21 | The parsing run was removed, or has no ready paper | Open Setup or launch | Blocked, with the reason |
+| AC-X23 | A run that reads parsed text; a quote that differs from the PDF in signs, spans lines, or is a table row | Extract | The evidence has the box of its lines, or of its block |
+| AC-X24 | A parsing run without `lines.json` | Extract | The lines are computed from the PDF; nothing is written in the run |
 | AC-X22 | A parsed paper without page marks, and one not parsed | Test them | The first: the model gives page 0 and the page comes from finding the quote in the PDF; the second: 422 |
 
 ## Constraints and references

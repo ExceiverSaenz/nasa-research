@@ -39,6 +39,7 @@ from .extraction.runs import Context as ExtractionContext
 from .keys import install_keys
 from .normalize import NormalizeContext, install_normalize
 from .parsing import install_parsing
+from .parsing_jobs import install_parsing_jobs
 from .config import Config
 from .errors import ApiError, body, install
 from .library import WIDTH_DEFAULT, Library
@@ -907,8 +908,9 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
     # --- Workspace (62-workspace-interface-contract.md) ---------------------------------------------
     workspace.install_workspace(app, config, settings_now, ingest_lock)
 
-    # --- Parsing: what parsed/ holds, read only (102-parsing-interface-contract.md) ----------------
+    # --- Parsing: what parsed/ holds, and making a run (102-parsing-interface-contract.md, 104-parse-interface-contract.md)
     install_parsing(app, config)
+    install_parsing_jobs(app, config, clock)
 
     # --- Extraction (72-extraction-interface-contract.md) ------------------------------------------
     extraction = ExtractionContext(config=config, settings_now=settings_now, clock=clock,

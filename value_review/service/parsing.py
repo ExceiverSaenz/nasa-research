@@ -1,7 +1,6 @@
 """Parsing runs (102-parsing-interface-contract.md; ADR-039, ADR-040): what ``parsed/<set>/<run>/`` of the workspace holds.
 
-Read only: runs are made outside the tool (MinerU) and copied into the workspace; nothing is written and no parser is
-imported. A paper is ``<n>/`` with ``markdown.md`` and ``middle.json`` (MinerU's own ``native/markdown.md`` is accepted
+This module only reads; ``parsing_jobs`` writes the runs the tool makes (ADR-042). No parser is imported. A paper is ``<n>/`` with ``markdown.md`` and ``middle.json`` (MinerU's own ``native/markdown.md`` is accepted
 too); ``run.json`` and ``manifest.json`` are optional, and what they would say is then shown as unknown, never guessed.
 """
 import hashlib
@@ -9,10 +8,12 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from . import boxes
 from .errors import ApiError
 from .workspace import PAPERS, RESULTS, _folders, _order, _pdfs
 
 PARSED = 'parsed'
+MADE_BY = 'tensile-data-review'   # run.json of a run the tool made: only those take more papers (BR-P08)
 MAX_MARKDOWN = 400_000   # characters sent to the page; a longer text is cut and says so
 FIGURES = ('image', 'chart')
 FURNITURE = ('header', 'footer', 'page_number', 'page_footnote', 'aside_text')   # not in the text, or not in its order
@@ -116,14 +117,14 @@ def _squash(text):
     return ''.join(text[i].lower()[:1] for i in at), at
 
 
-def _strings(content):
+def block_strings(content):
     if isinstance(content, str):
         yield content
     elif isinstance(content, list):
         for item in content:
-            yield from _strings(item)
+            yield from block_strings(item)
     elif isinstance(content, dict):
-        yield from _strings(content.get('content'))
+        yield from block_strings(content.get('content'))
 
 
 def mark_pages(text, layout):
@@ -139,7 +140,7 @@ def mark_pages(text, layout):
         for block in blocks if isinstance(blocks, list) else []:
             if not isinstance(block, dict) or block.get('type') in FURNITURE:
                 continue
-            key = _squash(''.join(_strings(block.get('content'))))[0][:60]
+            key = _squash(''.join(block_strings(block.get('content'))))[0][:60]
             if len(key) < 12:   # too short to be sure of the place
                 continue
             hit = squashed.find(key, done, done + MARK_WINDOW)
@@ -191,6 +192,19 @@ def paper_text(root, set_name, folder, paper):
     return text, marked, state
 
 
+def paper_places(root, set_name, folder, paper):
+    """``boxes.Places`` of one parsed paper, or None when its layout cannot be read. The lines come from ``lines.json``;
+    a run copied in without that file gets them from the PDF, and nothing is written."""
+    here = Path(folder) / paper
+    layout, lines = _object(here / 'middle.json'), _object(here / 'lines.json')
+    try:
+        if lines.get('schema') != boxes.SCHEMA:
+            lines = boxes.lines_of(str(Path(root) / PAPERS / set_name / f'{paper}.pdf'), layout)
+        return boxes.Places(layout, lines, block_strings)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError):   # RuntimeError: pdfium
+        return None
+
+
 def _used_by(root, set_name, run_name):
     """The extractions whose ``run.json`` says they read this run (BR-W11)."""
     wanted = f'{PARSED}/{run_name}'
@@ -215,7 +229,7 @@ def _look(root, set_name, folder):
            'pdfs': len(pdfs), 'parsed': count('ok', 'stale'), 'stale': count('stale'), 'missing': count('missing'),
            'incomplete': count('incomplete'), 'no_pdf': count('no_pdf'),
            'unverified': sum(p['state'] == 'ok' and not p['verified'] for p in papers),
-           'used_by': _used_by(root, set_name, folder.name),
+           'made_here': info.get('made_by') == MADE_BY, 'used_by': _used_by(root, set_name, folder.name),
            'problem': None if (root / PAPERS / set_name).is_dir() else f'No folder {PAPERS}\\{set_name}\\ for this run.'}
     return run, papers, own
 

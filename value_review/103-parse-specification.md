@@ -1,0 +1,48 @@
+# Specification · Making a parsing run
+
+**Reference** · [100-parsing-specification.md](100-parsing-specification.md) (what a run is and how it is read);
+[104-parse-interface-contract.md](104-parse-interface-contract.md); ADR-042. Decisions taken with the user on 2026-12-12.
+
+## Objective
+
+An expert turns the PDFs of a paper set into a parsing run from the Parsing tab, with the box of every line, so an
+extraction that reads the run can show where each quoted text is.
+
+## Scope
+
+- **In scope** · New parsing (a paper set and a name), its progress, stopping it, parsing the papers missing from a run
+  made here, the boxes of the lines, and the MinerU service as its own container.
+- **Out of scope** · Other parsers and other MinerU tiers, more than one job at a time, drawing the boxes on the page,
+  and the internal evidence of MinerU (scores and polygons of OCR, decisions about tables).
+
+## Business rules
+
+- **BR-P08** · A paper's folder in a run is never changed or replaced. A changed PDF needs a new run. Only a run the tool
+  made takes more papers, and only from the same parser, variant and version.
+- **BR-P09** · The PDFs of the set are sent one by one, in number order. A paper's folder appears complete or not at all.
+- **BR-P10** · A paper that fails is reported with its reason and the next one goes on. When the service goes away the job
+  ends and says so. What was parsed stays.
+- **BR-P11** · Stop finishes the paper in progress and sends no more.
+- **BR-P12** · The progress is kept in memory. After a restart the run shows which papers are missing, and they can be
+  parsed.
+- **BR-P13** · `lines.json` holds the box of every line of the PDF's text layer inside each layout block, normalised to
+  the page as it is shown. A page without a text layer (a scan) has blocks without lines.
+- **BR-P14** · The PDFs go only to the MinerU service set by whoever installs the tool. MinerU is never imported by the
+  review service.
+
+## Acceptance criteria
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-P09 | A set with PDFs and the service ready | New parsing, Parse | Progress; then the run is listed, complete |
+| AC-P10 | A finished run | Look at a paper's folder | Text, layout, images, `lines.json` and a manifest with the PDF's sha256 |
+| AC-P11 | A PDF that MinerU cannot parse | Parse the set | Its reason is shown; the others are parsed; no folder for it |
+| AC-P12 | A run made here with papers missing | Parse them | Only those are sent; the others do not change |
+| AC-P13 | A job running | Stop | The paper in progress is kept; no more are sent |
+| AC-P14 | No service, or it stops answering | Open Parsing, or during a job | It says so; nothing is created, or what was done is kept |
+| AC-P15 | A bad name, an unknown set or paper, a run copied in, another version | Parse | Refused with the reason; nothing is written |
+| AC-P16 | An answer with other file names | Parse | Only the known names are saved, inside the paper's folder |
+
+## Open questions
+
+- OQ-P02 · Lines of scanned pages. MinerU reads them with OCR, but its output gives blocks and not lines.

@@ -139,17 +139,18 @@ def extract_one(ctx, run, prompt, paper, should_stop=lambda: False):
     """(answer, result, attempts) for one paper, with the retries and spending of ``attempt``."""
     if parsed_run(run):
         text, marked = parsed_text(ctx, run, paper)
+        places = parsing.paper_places(ctx.config.workspace, run['set'], parsed_folder(ctx, run), paper)
         full = prompt + TEXT_RULES.format(pages=WITH_MARKS if marked else NO_MARKS)
 
         def call(provider, model, key, timeout):
             return models.extract_text(provider, model, key, full, f'<paper>\n{text}\n</paper>', timeout)
     else:
-        text = None
+        text, places = None, None
 
         def call(provider, model, key, timeout):
             return models.extract(provider, model, key, prompt, pdf_path(ctx, run, paper), timeout)
     answer, attempts = attempt(ctx, run, call, should_stop)
     if text is not None:
         answer.text_sha256 = hashlib.sha256(text.encode('utf-8')).hexdigest()
-    result = results.to_result(answer.data, run, paper, pdf_path(ctx, run, paper), run['set'])
+    result = results.to_result(answer.data, run, paper, pdf_path(ctx, run, paper), run['set'], places)
     return answer, result, attempts

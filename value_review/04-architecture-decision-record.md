@@ -1342,3 +1342,41 @@ PDF also works with text. Boxes keep coming from the PDF's text layer.
 
 `test_extraction_parsed.py`, `extractionInput.test.js`, e2e `extraction.spec.js`. On four real MinerU 4.0.12 outputs, 59
 of 60 pages were marked.
+
+## ADR-042 · MinerU runs in its own service, and every line keeps its box
+
+**Status** · Accepted (the user asked for the function and for line boxes; where it runs is the tool's answer to "it will
+be deployed on servers")
+**Date** · 2026-12-12
+**Reference** · BR-P08 to BR-P14, BR-X15; closes OQ-W02; replaces "read only" in ADR-040
+
+### Context
+
+The research code in `src/` parses papers with MinerU Basic on a Colab GPU. The tool needs the same function without that
+code, and it must work on a laptop now and on servers later. Evidence of an extraction that reads parsed text was placed
+only by a plain search in the PDF, which fails on hyphens, formulas and tables.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| A service of its own, called by URL (chosen) | The same on a laptop, on one server or with the GPU on another; the app stays small | A second image of several GB |
+| MinerU inside the app's image | One container | Another Python, a GPU needed by every copy of the app |
+| Colab, as `src/` does | A fast GPU | Personal accounts and credits; PDFs leave the computer; not a deployment |
+| Lines from the PDF's text layer (chosen) | Exact, from the same file, and no private code of MinerU | Scanned pages have none |
+| Lines from inside MinerU | Also for scans | Depends on private functions that change with each version |
+
+### Decision and rationale
+
+The service takes a PDF and returns MinerU's output; the app writes the run, adds the line boxes and places evidence with
+them. A paper's folder is never replaced, as with the other originals of the tool.
+
+### Consequences
+
+- Plain search first, then lines, then the block. In 352 sentences and table rows copied from the 23 parsed tensile papers, plain search
+  alone missed 151 and the three together missed none. A model's quotes are less literal, so this is a best case.
+- Page boxes now follow the CropBox and rotation. Before, boxes were about 1% too low or high on pages whose CropBox does
+  not begin at 0 (the first page of four tensile papers). Results already written are not changed.
+- MinerU 4.0.12 is not under AGPL, as ADR-039 and ADR-040 supposed: its license is in
+  [106-mineru-service-contract.md](106-mineru-service-contract.md).
+- The GPU image is for NVIDIA. Without one, the service uses the processor.

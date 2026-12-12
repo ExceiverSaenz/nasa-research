@@ -1,0 +1,2 @@
+{"model": {"source": "local", "small_backend": "torch", "base_dir": "/opt/mineru/models"},
+ "llm_aided": {"features": {"title_leveling": false, "cross_page_table_cell_merge": false}}}

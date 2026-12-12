@@ -400,3 +400,17 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-X22 no page marks, not parsed | `test_testing_a_paper_without_marks_and_one_not_parsed` | Covered |
 | Page marks | `MarkPages` | Covered |
 | The quality of values read from parsed text, with a real model | None: only the fake provider is used | Not checked |
+
+## Making a parsing run (103-parse-specification.md; BR-X15)
+
+| Criterion | Test (`test_parsing_jobs.py`) | Result |
+|---|---|---|
+| AC-P09, AC-P10 make a run | `test_first_workflow`; e2e parsing | Covered |
+| AC-P11, AC-P12 failures, missing papers | `test_a_paper_that_fails_and_parsing_what_is_missing`; e2e parsing | Covered |
+| AC-P13 stop | `test_stopping_keeps_what_is_done` | Covered |
+| AC-P14 no service | `test_without_a_service`, `test_the_service_goes_away` | Covered |
+| AC-P15 refused | `test_what_is_refused`, `test_one_version_per_run` | Covered |
+| AC-P16 file names | `test_names_in_the_zip_cannot_leave_the_folder` | Covered |
+| BR-P08 never replaced | `test_a_folder_that_exists_is_never_replaced` | Covered |
+| BR-P13 line boxes, crop and rotation | `Lines` | Covered |
+| BR-X15 quotes in lines and blocks | `test_quotes`, `test_a_run_copied_in_without_lines` | Covered |
