@@ -34,7 +34,7 @@ test('settings: the workspace folder, its sets and runs; a new run appears when 
   await expect(card).not.toContainText('Sample data');
   await expect(card.getByRole('textbox', { name: 'Workspace folder' })).toHaveValue(path.join(server.root, 'workspace'));
   await expect(card.getByRole('textbox', { name: 'Workspace folder' })).not.toBeEditable();
-  await expect(card).toContainText('One subfolder per paper set, and inside it one per parsing run (coming with parsing).');
+  await expect(card).toContainText('One subfolder per paper set, and inside it one per parsing run. See Parsing.');
   const set = card.getByRole('group', { name: 'Paper set tensile' });
   await expect(set).toContainText('3 PDFs');
   await expect(set).toContainText('2 runs');

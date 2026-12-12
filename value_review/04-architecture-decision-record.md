@@ -1271,4 +1271,38 @@ when a PDF changed.
 
 ### Verification
 
-`test_workspace.py` (AC-W12: a parse run is never listed as an extraction). AC-W13 comes with the parsing feature.
+`test_workspace.py` (AC-W12: a parse run is never listed as an extraction). `test_parsing.py` (AC-W13).
+
+## ADR-040 · The first Parsing tab only reads runs made outside the tool
+
+**Status** · Accepted (the user, 2026-12-11)
+**Date** · 2026-12-12
+**Reference** · BR-P01 to BR-P07, AC-P01 to AC-P08; canvas board Parsing
+
+### Context
+
+Where parsing will run is still open (OQ-W02): it needs a GPU, and MinerU's license (AGPL) has not been reviewed. Runs
+already exist on Colab and can be copied into `parsed\`.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| A tab that reads the runs found (chosen) | Useful now; no GPU, no new dependency, no license question | Runs are copied by hand |
+| Launch MinerU from the tool | One place for everything | Needs OQ-W02 and the license first |
+| Only an option in Extraction's Setup | Least to build | No way to check the text before using it |
+
+### Decision and rationale
+
+The first, as its own tab between Schema and Extraction, in the order of the work. `run.json` and `manifest.json` are
+optional because MinerU writes neither: requiring them would reject every run that exists today. What they would say is
+shown as unknown.
+
+### Consequences
+
+- Without a manifest a changed PDF is not noticed; the page says so.
+- Extraction does not read parsing runs yet; what it does with a paper that was not parsed is open (OQ-P01).
+
+### Verification
+
+`test_parsing.py`, `parsing.test.js`, e2e `parsing.spec.js`.

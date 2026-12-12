@@ -1,0 +1,193 @@
+"""Parsing runs (102-parsing-interface-contract.md; ADR-039, ADR-040): what ``parsed/<set>/<run>/`` of the workspace holds.
+
+Read only: runs are made outside the tool (MinerU) and copied into the workspace; nothing is written and no parser is
+imported. A paper is ``<n>/`` with ``markdown.md`` and ``middle.json`` (MinerU's own ``native/markdown.md`` is accepted
+too); ``run.json`` and ``manifest.json`` are optional, and what they would say is then shown as unknown, never guessed.
+"""
+import hashlib
+import json
+from functools import lru_cache
+from pathlib import Path
+
+from .errors import ApiError
+from .workspace import PAPERS, RESULTS, _folders, _order, _pdfs
+
+PARSED = 'parsed'
+MAX_MARKDOWN = 400_000   # characters sent to the page; a longer text is cut and says so
+FIGURES = ('image', 'chart')
+
+
+def _object(path):
+    """A JSON object, or {} when the file is missing or is not one."""
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _text(value):
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _key(path):
+    """(path, mtime, size): a cached answer is used again only while the file is the same."""
+    stat = path.stat()
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+@lru_cache(maxsize=4096)
+def _sha_of(path, _mtime, _size):
+    with open(path, 'rb') as file:
+        return hashlib.file_digest(file, 'sha256').hexdigest()
+
+
+def _sha(path):
+    try:
+        return _sha_of(*_key(path))
+    except OSError:
+        return None
+
+
+@lru_cache(maxsize=4096)
+def _layout_of(path, _mtime, _size):
+    """Pages, tables and figures of a MinerU 4 ``middle.json``, and who made it; nulls when it has another form."""
+    out = {'pages': None, 'tables': None, 'figures': None, 'parser': None, 'version': None}
+    data = _object(Path(path))
+    pages = data.get('pages')
+    if isinstance(pages, list):
+        kinds = [b.get('type') for p in pages if isinstance(p, dict) for b in (p.get('blocks') or []) if isinstance(b, dict)]
+        out.update(pages=len(pages), tables=kinds.count('table'), figures=sum(kinds.count(k) for k in FIGURES))
+    meta = data.get('metadata')
+    producer = meta.get('producer') if isinstance(meta, dict) else None
+    if isinstance(producer, dict):
+        out.update(parser=_text(producer.get('name')), version=_text(producer.get('version')))
+    return out
+
+
+def _layout(folder):
+    try:
+        return _layout_of(*_key(folder / 'middle.json'))
+    except OSError:
+        return {'pages': None, 'tables': None, 'figures': None, 'parser': None, 'version': None}
+
+
+def _markdown(folder):
+    return next((p for p in (folder / 'markdown.md', folder / 'native' / 'markdown.md') if p.is_file()), None)
+
+
+def _title(path):
+    """The first heading of the text, as the paper's title."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as file:
+            for _, line in zip(range(200), file, strict=False):
+                if line.startswith('#') and line.strip('# \n'):
+                    return line.strip('# \n')[:300]
+    except OSError:
+        pass
+    return None
+
+
+def _state(pdf, folder):
+    """``(state, verified)``: verified is False when there is no manifest to compare the PDF with."""
+    if folder is None:
+        return 'missing', False
+    if _markdown(folder) is None:
+        return 'incomplete', False
+    if not pdf.is_file():
+        return 'no_pdf', False
+    expected = _text(_object(folder / 'manifest.json').get('pdf_sha256'))
+    if expected is None:
+        return 'ok', False
+    return ('ok' if _sha(pdf) == expected.lower() else 'stale'), True
+
+
+def _used_by(root, set_name, run_name):
+    """The extractions whose ``run.json`` says they read this run (BR-W11)."""
+    wanted = f'{PARSED}/{run_name}'
+    return [f.name for f in _folders(root / RESULTS / set_name) if _object(f / 'run.json').get('input') == wanted]
+
+
+def _look(root, set_name, folder):
+    """``(run, papers, folders by paper)`` of one parsing run: the PDFs of the set and the run's own folders."""
+    pdfs = _pdfs(root / PAPERS / set_name)
+    own = {p.name: p for p in _folders(folder) if p.name.isdigit()}
+    papers = []
+    for n in sorted(pdfs | set(own), key=_order):
+        state, verified = _state(root / PAPERS / set_name / f'{n}.pdf', own.get(n))
+        papers.append({'paper': n, 'state': state, 'verified': verified})
+    def count(*states):
+        return sum(p['state'] in states for p in papers)
+    info = _object(folder / 'run.json')
+    made = next((got for got in (_layout(own[n]) for n in sorted(own, key=_order)) if got['parser']), {}) if not _text(info.get('parser')) else {}
+    run = {'set': set_name, 'name': folder.name,
+           'parser': _text(info.get('parser')) or made.get('parser'), 'variant': _text(info.get('variant')),
+           'version': _text(info.get('version')) or made.get('version'), 'created_at': _text(info.get('created_at')),
+           'pdfs': len(pdfs), 'parsed': count('ok', 'stale'), 'stale': count('stale'), 'missing': count('missing'),
+           'incomplete': count('incomplete'), 'no_pdf': count('no_pdf'),
+           'unverified': sum(p['state'] == 'ok' and not p['verified'] for p in papers),
+           'used_by': _used_by(root, set_name, folder.name),
+           'problem': None if (root / PAPERS / set_name).is_dir() else f'No folder {PAPERS}\\{set_name}\\ for this run.'}
+    return run, papers, own
+
+
+def _files(folder):
+    """The files of a paper's folder: those beside each other by name, each subfolder as one line."""
+    out = []
+    for item in sorted(folder.iterdir(), key=lambda p: (p.is_dir(), p.name.casefold())):
+        if item.is_dir():
+            inside = [p for p in item.rglob('*') if p.is_file()]
+            out.append({'name': f'{item.name}\\', 'files': len(inside), 'bytes': sum(p.stat().st_size for p in inside)})
+        else:
+            out.append({'name': item.name, 'files': 1, 'bytes': item.stat().st_size})
+    return out
+
+
+def install_parsing(app, config):
+    """GET /parsing, GET /parsing/{set}/{run} and GET /parsing/{set}/{run}/papers/{paper}."""
+    def run_folder(set_name, run_name):
+        # matched against the folders that exist, so a name from the address is never joined to a path
+        if config.workspace is not None:
+            for group in _folders(Path(config.workspace) / PARSED):
+                if group.name == set_name:
+                    for folder in _folders(group):
+                        if folder.name == run_name:
+                            return Path(config.workspace), folder
+        raise ApiError(404, 'parsing_not_found', 'This parsing run is not in the workspace.')
+
+    @app.get('/api/v1/parsing')
+    def list_parsing():
+        root = config.workspace
+        shown = None if root is None else config.workspace_shown or str(root)
+        runs = [] if root is None else [_look(Path(root), group.name, folder)[0]
+                                        for group in _folders(Path(root) / PARSED) for folder in _folders(group)]
+        return {'configured': root is not None, 'shown_root': shown, 'runs': runs}
+
+    @app.get('/api/v1/parsing/{set_name}/{run_name}')
+    def get_parsing(set_name: str, run_name: str):
+        root, folder = run_folder(set_name, run_name)
+        run, papers, own = _look(root, set_name, folder)
+        for p in papers:
+            here = own.get(p['paper'])
+            layout = _layout(here) if here else {}
+            text = _markdown(here) if here else None
+            p.update(title=_title(text) if text else None, **{k: layout.get(k) for k in ('pages', 'tables', 'figures')})
+        return {**run, 'papers': papers}
+
+    @app.get('/api/v1/parsing/{set_name}/{run_name}/papers/{paper}')
+    def get_parsed_paper(set_name: str, run_name: str, paper: str):
+        root, folder = run_folder(set_name, run_name)
+        here = next((p for p in _folders(folder) if p.name == paper and p.name.isdigit()), None)
+        if here is None:
+            raise ApiError(404, 'paper_not_parsed', 'This paper has no folder in this parsing run.')
+        pdf = root / PAPERS / set_name / f'{paper}.pdf'
+        state, verified = _state(pdf, here)
+        path = _markdown(here)
+        try:
+            text = path.read_text(encoding='utf-8', errors='replace') if path else None
+            files = _files(here)
+        except OSError as error:
+            raise ApiError(500, 'storage_error', f'Could not read this paper: {error.strerror or type(error).__name__}.') from None
+        return {'paper': paper, 'state': state, 'verified': verified, 'markdown': None if text is None else text[:MAX_MARKDOWN],
+                'truncated': text is not None and len(text) > MAX_MARKDOWN, 'files': files,
+                'pdf_sha256': _sha(pdf), 'manifest_sha256': _text(_object(here / 'manifest.json').get('pdf_sha256'))}

@@ -96,6 +96,10 @@ export const api = {
   // The workspace folder (62-workspace-interface-contract.md): GET looks, scan also loads what is new.
   workspace: async () => (await request('/workspace')).data,
   scanWorkspace: async () => (await request('/workspace/scan', { method: 'POST' })).data,
+  // Parsing runs of parsed/<set>/<run>/, read only (102-parsing-interface-contract.md).
+  parsingRuns: async () => (await request('/parsing')).data,
+  parsingRun: async (set, run) => (await request(`/parsing/${encodeURIComponent(set)}/${encodeURIComponent(run)}`)).data,
+  parsedPaper: async (set, run, paper) => (await request(`/parsing/${encodeURIComponent(set)}/${encodeURIComponent(run)}/papers/${encodeURIComponent(paper)}`)).data,
   // One PDF into papers/<set>/, saved as the next numbered paper (OP-W03). The body is the file itself.
   uploadPaper: async (set, file) => {
     let res;
