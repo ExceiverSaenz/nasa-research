@@ -72,15 +72,24 @@ are mounted read-only, never copied into the image.
 
 ### Parsing with MinerU (optional)
 
-**New parsing** needs the MinerU service, a second container with its own libraries and models. Its image takes several
-GB and the first build about half an hour. With an NVIDIA GPU:
+**New parsing** needs the MinerU service and its language model, two more containers with their own libraries and models.
+Their images take several GB and the first build can take an hour. With an NVIDIA GPU:
 
 ```bash
 docker compose -f value_review/compose.yaml -f value_review/compose.gpu.yaml --profile parser up -d --build
 ```
 
-Without a GPU, leave out `-f value_review/compose.gpu.yaml`; it works, much more slowly. The service has no port on your
-computer and the PDFs stay in it only while they are parsed.
+You choose the tier of each run. Advanced is the default:
+
+| Tier | What reads the paper |
+|---|---|
+| Advanced | The language model also reads the layout, and describes images and charts. The slowest |
+| Standard | The language model reads formulas, scans and the tables that the PDF's text does not give |
+| Basic | Small models only |
+| Flash | The PDF's text as it is, for a quick look |
+
+Without a GPU, leave out `-f value_review/compose.gpu.yaml`: only Basic and Flash can run, more slowly. The services have
+no port on your computer and the PDFs stay in them only while they are parsed.
 
 On servers, run the service where the GPU is and give its address to the app with `REVIEW_PARSER_URL` in `.env`. It has no
 password, so keep it on a private network ([106-mineru-service-contract.md](106-mineru-service-contract.md)).

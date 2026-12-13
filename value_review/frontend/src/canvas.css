@@ -347,6 +347,9 @@ select.st-input { padding: 0 10px; }
 .pa-page table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 8px 0 14px; font-size: 13px; line-height: 1.4; overflow-wrap: normal; }
 .pa-page th, .pa-page td { border: 1px solid var(--c-line); padding: 4px 8px; text-align: left; vertical-align: top; }
 .pa-page th { background: var(--c-soft); font-weight: 600; }
+.pa-page details { margin: 0 0 14px; padding: 8px 12px; background: var(--c-warn-bg); border: 1px solid var(--c-warn-line); border-radius: 6px; color: var(--c-warn-ink); font-size: 13px; }
+.pa-page summary { cursor: pointer; }
+.pa-page details table { background: #FFFFFF; color: var(--c-ink); }
 .pa-math { display: block; overflow-x: auto; overflow-y: hidden; margin: 8px 0; }
 .pa-job { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: #FFFFFF; border: 1px solid var(--c-line); border-radius: 6px; font-size: 14px; }
 .pa-bar { height: 6px; border-radius: 3px; background: var(--c-line-4); overflow: hidden; }

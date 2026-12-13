@@ -1,7 +1,18 @@
 # The MinerU service on an NVIDIA GPU; used together with compose.yaml (see there). It needs the NVIDIA driver, and on
-# Linux the NVIDIA Container Toolkit.
+# Linux the NVIDIA Container Toolkit. It adds the language model (ADR-044), which is too slow without a GPU.
 services:
   parser:
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+  # MinerU2.5-Pro in llama.cpp: no port on this computer, no folder; only the MinerU service talks to it.
+  model:
+    profiles: [parser]
+    build: ./parser_service/model
+    image: value-review-mineru-model:local
+    restart: unless-stopped
     deploy:
       resources:
         reservations:

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dateOf, jobText, newRunName, noteOf, parserOf, serviceText, sizeOf, statusOf } from './parsing.js';
+import { dateOf, jobText, newRunName, noteOf, parserOf, firstTier, serviceText, sizeOf, statusOf } from './parsing.js';
 import { parseRoute, parsingHash, sectionOf } from './routes.js';
 
 const run = { set: 'tensile', name: 'm', parser: 'mineru', variant: 'pipeline', created_at: null, parsed: 2, stale: 0, missing: 0, incomplete: 0, no_pdf: 0, problem: null };
@@ -36,8 +36,12 @@ test('parsing: the job and the service in one line', () => {
   assert.equal(jobText({ ...job, running: false }), 'Stopped · 1 of 3 papers parsed');
   assert.equal(jobText({ ...job, running: false, done: 2, failed: { 7: 'x' } }), 'Finished · 2 of 3 papers parsed · 1 failed');
   assert.equal(jobText({ ...job, running: false, problem: 'The service stopped' }), 'The service stopped · 1 of 3 papers parsed');
-  const service = { configured: true, ready: true, parser: 'mineru', variant: 'basic', version: '4.0.12', device: 'cpu' };
-  assert.equal(serviceText(service), 'MinerU · basic 4.0.12 is ready without a GPU, so it is slow.');
+  const service = { configured: true, ready: true, parser: 'mineru', version: '4.0.12', device: 'cpu', tiers: ['flash', 'basic', 'standard', 'advanced'] };
+  assert.equal(serviceText(service), 'MinerU 4.0.12 is ready without a GPU, so it is slow.');
+  assert.equal(firstTier(service), 'advanced');
+  const small = { ...service, device: 'RTX', tiers: ['flash', 'basic'] };
+  assert.equal(serviceText(small), 'MinerU 4.0.12 is ready on RTX. Advanced and Standard cannot run now: the language model they need is not running.');
+  assert.equal(firstTier(small), 'basic');
   assert.match(serviceText({ configured: false }), /No MinerU service is set/);
   assert.match(serviceText({ configured: true, ready: false }), /not answering/);
 });

@@ -1,7 +1,7 @@
 # Specification · Making a parsing run
 
 **Reference** · [100-parsing-specification.md](100-parsing-specification.md) (what a run is and how it is read);
-[104-parse-interface-contract.md](104-parse-interface-contract.md); ADR-042. Decisions taken with the user on 2026-12-12.
+[104-parse-interface-contract.md](104-parse-interface-contract.md); ADR-042, ADR-044. Decisions taken with the user on 2026-12-12.
 
 ## Objective
 
@@ -10,9 +10,9 @@ extraction that reads the run can show where each quoted text is.
 
 ## Scope
 
-- **In scope** · New parsing (a paper set and a name), its progress, stopping it, parsing the papers missing from a run
+- **In scope** · New parsing (a paper set, a tier and a name), its progress, stopping it, parsing the papers missing from a run
   made here, the boxes of the lines, and the MinerU service as its own container.
-- **Out of scope** · Other parsers and other MinerU tiers, more than one job at a time, drawing the boxes on the page,
+- **Out of scope** · Other parsers, more than one job at a time, drawing the boxes on the page,
   and the internal evidence of MinerU (scores and polygons of OCR, decisions about tables).
 
 ## Business rules
@@ -29,6 +29,10 @@ extraction that reads the run can show where each quoted text is.
   the page as it is shown. A page without a text layer (a scan) has blocks without lines.
 - **BR-P14** · The PDFs go only to the MinerU service set by whoever installs the tool. MinerU is never imported by the
   review service.
+- **BR-P16** · The expert chooses the tier of a new run: Flash, Basic, Standard or Advanced. Advanced is the default. A run
+  keeps its tier, shown beside the parser, and papers added later use it.
+- **BR-P17** · A tier that cannot run now is shown as not available. When Advanced is not available, the most careful tier
+  that is, is chosen in the dialog, where the expert sees it. The service never uses another tier than the one asked for.
 
 ## Acceptance criteria
 
@@ -42,6 +46,8 @@ extraction that reads the run can show where each quoted text is.
 | AC-P14 | No service, or it stops answering | Open Parsing, or during a job | It says so; nothing is created, or what was done is kept |
 | AC-P15 | A bad name, an unknown set or paper, a run copied in, another version | Parse | Refused with the reason; nothing is written |
 | AC-P16 | An answer with other file names | Parse | Only the known names are saved, inside the paper's folder |
+| AC-P19 | The service with every tier | New parsing | Advanced is chosen; the run records the tier picked and adds papers with it |
+| AC-P20 | The language model is not running | New parsing, or a request for Advanced | Standard and Advanced are not available and the page says why; the request is refused and nothing is made |
 
 ## Open questions
 

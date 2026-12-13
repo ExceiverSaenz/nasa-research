@@ -5,6 +5,7 @@ too); ``run.json`` and ``manifest.json`` are optional, and what they would say i
 """
 import hashlib
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -89,15 +90,18 @@ def _markdown(folder):
 
 
 def _title(path):
-    """The first heading of the text, as the paper's title."""
+    """The first main heading (``#``) near the start of the text, or the first of any level, as the paper's title."""
+    first = None
     try:
         with open(path, encoding='utf-8', errors='replace') as file:
             for _, line in zip(range(200), file, strict=False):
                 if line.startswith('#') and line.strip('# \n'):
-                    return line.strip('# \n')[:300]
+                    first = first or line.strip('# \n')[:300]
+                    if line.startswith('# '):
+                        return line.strip('# \n')[:300]
     except OSError:
         pass
-    return None
+    return first
 
 
 def _state(pdf, folder):
@@ -184,15 +188,21 @@ def paper_states(root, set_name, folder):
     return {n: _state(here / f'{n}.pdf', own.get(n))[0] for n in sorted(_pdfs(here) | set(own), key=_order)}
 
 
+# What MinerU writes of the inside of a figure: with Advanced, a language model's description, whose numbers are
+# estimates; with Flash, the letters drawn in it.
+OF_FIGURES = re.compile(r'<details>\s*<summary>.*?</details>\n*', re.DOTALL)
+
+
 def paper_text(root, set_name, folder, paper):
-    """``(text, pages marked, state)`` of one paper for Extraction; the text is None unless the state is ``ok``."""
+    """``(text, pages marked, state)`` of one paper for Extraction; the text is None unless the state is ``ok``. The
+    descriptions of figures are left out: Extraction takes no value from a figure (BR-X14)."""
     here = next((p for p in _folders(folder) if p.name == paper and p.name.isdigit()), None)
     state = _state(Path(root) / PAPERS / set_name / f'{paper}.pdf', here)[0]
     if state != 'ok':
         return None, 0, state
     layout = here / 'middle.json'
     text, marked = _paged_of(_key(_markdown(here)), _key(layout) if layout.is_file() else None)
-    return text, marked, state
+    return OF_FIGURES.sub(lambda m: ''.join(f'{mark}\n\n' for mark in re.findall(r'<!-- page \d+ -->', m.group())), text), marked, state
 
 
 def paper_places(root, set_name, folder, paper):

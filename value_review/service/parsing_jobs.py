@@ -14,6 +14,7 @@ import shutil
 import threading
 import zipfile
 from pathlib import Path
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,6 +29,8 @@ BAD_NAME = re.compile(r'[<>:"|?*\x00-\x1f]|[. ]$')   # Windows cannot hold these
 IMAGE = re.compile(r'images/[A-Za-z0-9_-][A-Za-z0-9._-]{0,150}')
 MAX_UNPACKED = 500 * 1024 * 1024
 MINUTES_PER_PAPER = 60   # a long book on a computer without a GPU
+TIERS = ('flash', 'basic', 'standard', 'advanced')   # MinerU 4, from the fastest to the most careful; a run's `variant`
+DEFAULT_TIER = 'advanced'
 
 
 class ParseError(Exception):
@@ -98,27 +101,27 @@ class Service:
         self._client, self._making = None, threading.Lock()
 
     def client(self):
-        """One client for every call: making one reads all the certificates, which can take a second. No connection is kept
-        open, so a service that restarted is not called on an old one."""
+        """One client for every call. An http address needs no certificates, and reading them can take seconds. No connection
+        is kept open, so a service that restarted is not called on an old one."""
         with self._making:
             if self._client is None:
-                self._client = httpx.Client(trust_env=False, limits=httpx.Limits(max_keepalive_connections=0))
+                self._client = httpx.Client(trust_env=False, verify=not self.url.startswith('http://'), limits=httpx.Limits(max_keepalive_connections=0))
             return self._client
 
     def look(self):
-        """``{configured, ready, parser, variant, version, device}``; quick, for the page."""
-        out = {'configured': self.url is not None, 'ready': False, 'parser': None, 'variant': None, 'version': None, 'device': None}
+        """``{configured, ready, parser, version, device, tiers}``; quick, for the page."""
+        out = {'configured': self.url is not None, 'ready': False, 'parser': None, 'version': None, 'device': None, 'tiers': []}
         if self.url:
             try:
                 got = self.client().get(f'{self.url}/health', timeout=4).raise_for_status().json()
-                out.update({k: got[k] for k in ('parser', 'variant', 'version', 'device')}, ready=True)
+                out.update({k: got[k] for k in ('parser', 'version', 'device')}, tiers=[t for t in TIERS if t in got['tiers']], ready=True)
             except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
                 pass
         return out
 
-    def parse(self, pdf):
+    def parse(self, pdf, tier):
         try:
-            answer = self.client().post(f'{self.url}/parse', content=pdf, headers={'Content-Type': 'application/pdf'},
+            answer = self.client().post(f'{self.url}/parse', params={'tier': tier}, content=pdf, headers={'Content-Type': 'application/pdf'},
                                         timeout=httpx.Timeout(MINUTES_PER_PAPER * 60, connect=10))
         except httpx.TimeoutException:
             raise ParseError(f'MinerU did not finish this paper in {MINUTES_PER_PAPER} minutes.') from None
@@ -129,7 +132,7 @@ class Service:
                 message = str(answer.json()['message'])[:300]
             except (ValueError, KeyError, TypeError):
                 message = f'The MinerU service answered {answer.status_code}.'
-            raise ParseError(message)
+            raise ParseError(message, stops=answer.status_code == 503)   # 503: the language model went away
         return unpack(answer.content)
 
 
@@ -137,6 +140,7 @@ class ParseIn(BaseModel):
     model_config = ConfigDict(extra='forbid', populate_by_name=True)
     set_name: str = Field(alias='set')
     name: str
+    tier: Literal[TIERS] | None = None   # None: the run's own, or DEFAULT_TIER for a new run
     papers: list[str] | None = Field(default=None, max_length=5000)   # None: every PDF of the set not in the run
 
 
@@ -173,9 +177,15 @@ class Jobs:
             taken = next((p for p in (group.iterdir() if group.is_dir() else ()) if p.name.casefold() == name.casefold()), None)
             if taken and parsing._object(taken / 'run.json').get('made_by') != parsing.MADE_BY:
                 raise ApiError(409, 'name_taken', 'A run with this name was copied into the workspace. Choose another name.')
-            made = parsing._object(taken / 'run.json') if taken else parser
-            if taken and any(made.get(k) != parser[k] for k in ('parser', 'variant', 'version')):
+            made = parsing._object(taken / 'run.json') if taken else {}
+            if taken and any(made.get(k) != parser[k] for k in ('parser', 'version')):
                 raise ApiError(409, 'other_version', f'This run was made with MinerU {made.get("version")}, and the service has {parser["version"]}. Make a new run.')
+            tier = made.get('variant') if taken else body.tier or DEFAULT_TIER
+            if body.tier not in (None, tier):
+                raise ApiError(409, 'other_tier', f'This run was made with the tier {tier}. Make a new run for {body.tier}.')
+            if tier not in parser['tiers']:
+                raise ApiError(409, 'tier_not_ready', f'The MinerU service cannot run the tier {tier} now: the language model it needs is not answering.')
+            parser = {**parser, 'variant': tier}
             pdfs = _pdfs(root / PAPERS / set_name)
             wanted = pdfs if body.papers is None else set(body.papers)
             if wanted - pdfs:
@@ -188,7 +198,7 @@ class Jobs:
             except (StorageError, OSError) as error:
                 raise ApiError(500, 'storage_error', f'Could not make the run: {getattr(error, "strerror", None) or type(error).__name__}.') from None
             self.job = {'set': set_name, 'name': folder.name, 'running': True, 'stopping': False, 'total': len(queue), 'done': 0,
-                        'paper': queue[0], 'failed': {}, 'started_at': self.clock(), 'ended_at': None, 'problem': None}
+                        'paper': queue[0], 'tier': tier, 'failed': {}, 'started_at': self.clock(), 'ended_at': None, 'problem': None}
             self.thread = threading.Thread(target=self._work, args=(folder, queue, parser), name='parsing', daemon=True)
             self.thread.start()
         return self.view()
@@ -211,7 +221,7 @@ class Jobs:
                     pdf = (Path(self.config.workspace) / PAPERS / self.job['set'] / f'{paper}.pdf').read_bytes()
                     if len(pdf) > MAX_PDF_BYTES:
                         raise ParseError('The PDF is too large.')
-                    write_paper(folder, paper, pdf, self.service.parse(pdf), parser, self.clock())
+                    write_paper(folder, paper, pdf, self.service.parse(pdf, parser['variant']), parser, self.clock())
                 except (ParseError, StorageError, OSError) as error:
                     message = str(error) if isinstance(error, ParseError) else f'Could not read or write its files: {getattr(error, "strerror", None) or type(error).__name__}.'
                     if getattr(error, 'stops', False):

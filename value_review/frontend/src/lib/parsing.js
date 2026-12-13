@@ -8,6 +8,15 @@ export const STATE = {
 };
 
 const PARSERS = { mineru: 'MinerU', docling: 'Docling' };
+// The tiers of MinerU 4 (ADR-044), as New parsing offers them: the most careful one first, which is the default.
+export const TIERS = [
+  ['advanced', 'Advanced', 'The most careful and the slowest. A language model also reads the page layout, and describes images and charts. Check any number it reads from a chart.'],
+  ['standard', 'Standard', 'A language model reads formulas, scans and the tables that the text of the PDF does not give.'],
+  ['basic', 'Basic', 'Small models only. Faster; tables with shared cells may come out wrong.'],
+  ['flash', 'Flash', 'The fastest. Takes the text of the PDF as it is, for a quick look.'],
+];
+export const firstTier = (service) => (TIERS.find(([id]) => service.tiers.includes(id)) || TIERS[0])[0];
+
 export const parserOf = (run) => (run.parser ? [PARSERS[run.parser.toLowerCase()] || run.parser, run.variant].filter(Boolean).join(' · ') : 'Unknown parser');
 export const pathOf = (run) => `parsed\\${run.set}\\${run.name}\\`;
 export const dateOf = (run) => (run.created_at || '').slice(0, 10) || '—';
@@ -45,7 +54,8 @@ export function serviceText(service) {
   if (!service.configured) return 'No MinerU service is set, so this tool cannot parse. Runs made elsewhere can be copied in.';
   if (!service.ready) return 'The MinerU service is not answering. It may be starting, or it is not installed (README, Parsing with MinerU).';
   const where = !service.device || service.device === 'cpu' ? 'without a GPU, so it is slow' : `on ${service.device}`;
-  return `${parserOf(service)} ${service.version} is ready ${where}.`;
+  const missing = TIERS.filter(([id]) => !service.tiers.includes(id)).map(([, name]) => name);
+  return `${parserOf(service)} ${service.version} is ready ${where}.${missing.length ? ` ${missing.join(' and ')} cannot run now: the language model they need is not running.` : ''}`;
 }
 
 // The job in one line: what is being parsed, or how the last one ended.

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from value_review.service import parsing
 from value_review.service.app import create_app
 from value_review.service.config import Config
 from value_review.tests.test_service import Base
@@ -112,6 +113,19 @@ class Parsing(Base):
         self.parse('2')
         for path in ('/tensile/other', '/..%5C..%5Cpapers/x', '/C:/x', '/tensile/mineru dec/papers/3', '/tensile/mineru dec/papers/images'):
             self.assertEqual(self.ws.get(API + path).status_code, 404, path)
+
+    def test_what_a_model_says_of_a_figure_is_not_text_for_extraction(self):   # AC-X25
+        self.parse('2')
+        text = 'Before.\n\n![](images/c.jpg)\n\n<details>\n<summary>line</summary>\n\n<!-- page 2 -->\n| ~455 |\n</details>\n\nFig. 1. Curves.\n'
+        (self.parsed / '2' / 'markdown.md').write_text(text, encoding='utf-8')
+        read = parsing.paper_text(self.root, 'tensile', self.parsed, '2')[0]
+        self.assertNotIn('455', read)
+        (self.parsed / '2' / 'markdown.md').write_text('## Letter to the Editors\n\n# The title\n\n' + text, encoding='utf-8')
+        self.assertEqual(self.ws.get(f'{API}/tensile/mineru dec').json()['papers'][0]['title'], 'The title')
+        self.assertNotIn('details', read)
+        for kept in ('Before.', 'images/c.jpg', '<!-- page 2 -->', 'Fig. 1. Curves.'):
+            self.assertIn(kept, read)
+        self.assertIn('~455', self.ws.get(f'{API}/tensile/mineru dec/papers/2').json()['markdown'])   # Parsing shows it
 
     def test_the_images_of_the_text(self):   # AC-P17
         for n, native in (('2', False), ('3', True)):
