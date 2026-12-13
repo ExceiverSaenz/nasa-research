@@ -33,7 +33,6 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
     - Validate: accept, accept a whole case, reject with a reason, correct, unsure;
     - Results and the CSV.
 - **Out of scope**
-  - computing calculated fields: they are shown as Calculated, with no values (OQ-N01);
   - tablet layouts;
   - models of Google and own servers (as in Extraction);
   - unit conversion by the service: the model converts and says so;
@@ -89,6 +88,14 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 - **BR-N12 · Tidy.** With Keep as is, the expert can export one spelling for the values that differ only in spaces or capital letters. No model is called.
   - Repeated spaces become one. For text and categories, the spelling is the allowed value when there is one, else the one that most reviewed values have. Units and numbers keep their letters: mPa is not MPa.
   - What would change is shown before saving. The reviewed values do not change: only Results and the CSV do. It is part of the rule, with its versions.
+- **BR-N13 · Calculated fields.** Normalize works out the value of each calculated field when it is read, with the formula of Schema (one field, one operator ÷ × + −, another field). No model is called and nothing is stored or validated.
+  - The fields and formulas are the ones of the latest saved version of the schema, even when the extraction was made with an older one: they are not read from the papers. A field that became calculated after the extraction is calculated too, and the values read for it before are not used.
+  - It reads what Results exports: the validated value of a normalized feature, or the reviewed value of a kept one.
+  - A record has a value when one input was given for it, and the other for it or for a group of records that includes it (the smallest group). Nothing is taken from another paper.
+  - An input must be one plain number. Ranges, "± 25", "> 5", words, decimal commas, and several different values for the same record are not used. An uncertainty in its own output field is not carried over.
+  - Units are not converted. When the schema gives a unit to an input, its value must be in that unit. Equal units cancel in ÷; + and − need equal units.
+  - Products and quotients have 6 significant digits; sums are exact.
+  - When there is no value, Results says why, and Rules counts the records for each reason. The CSV leaves the cell empty.
 
 ## Acceptance criteria
 
@@ -109,6 +116,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 | AC-N13 | Any Normalize action | — | Review's version files and the originals are byte-identical before and after |
 | AC-N14 | Two extractions with features in common, one with rules | Copy rules | The rules are listed with what they replace; the ticked ones become new versions with their note; the others do not change |
 | AC-N15 | Keep as is, and values that differ only in spaces or capital letters | Tick the checkbox and save | The changes are listed; Results and the CSV have one spelling; older rule versions read as not ticked |
+| AC-N16 | A calculated field saved in Schema after the extraction was made | Open Rules, Results and the CSV | The formula, its inputs and how many records have a value; the value and its unit where both inputs can be used; elsewhere, why not; no model is called |
 
 ## Constraints and references
 
@@ -117,6 +125,6 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 
 ## Open questions
 
-- **OQ-N01 · Calculated fields.** Should Normalize compute them from validated inputs, or should a later step do it? (Same as OQ-R01.)
+- OQ-N01 · Closed: Normalize calculates them (BR-N13).
 - **OQ-N02 · A paper submitted again.** Every value of that paper becomes Outdated, including values whose reviewed value did not change. Should those keep their validation? Assumed no.
 - **OQ-N03 · Batch size.** 50 values per request is a guess. Long rules or many output fields may need smaller batches (OQ-X02).

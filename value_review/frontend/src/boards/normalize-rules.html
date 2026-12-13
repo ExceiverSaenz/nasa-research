@@ -331,12 +331,14 @@
 <div style="display: flex; flex-direction: column; gap: 8px; background: #F7F9FC; border: 1px solid #E3E8EF; border-radius: 6px; padding: 12px 14px">
 <span style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap"><span style="font-weight: 600">Calculated in Schema</span><a href="Schema.dc.html" style="font-size: 13px">Edit the formula</a></span>
 <span style="font-family: 'IBM Plex Mono', monospace; font-size: 15px; color: #071B3F">{{sel.formula}}</span>
-<span style="font-size: 13px; color: #4A5568">Nothing to normalize here. The value is calculated from its inputs, never by the model, and it updates when an input is validated or corrected.</span>
+<span style="font-size: 13px; color: #4A5568">Nothing to normalize here. The value is calculated from its inputs, never by the model, and it updates when an input is validated or corrected. Units are not converted.</span>
 <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px">
 <sc-for list="{{sel.inputs}}" as="i" hint-placeholder-count="2">
 <span style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: {{i.dot}}"></span>{{i.label}} · {{i.status}}</span>
 </sc-for>
 </div>
+<span style="font-size: 13px; font-weight: 600; margin-top: 4px">{{sel.calcDone}}</span>
+<sc-for list="{{sel.calcMissing}}" as="m" hint-placeholder-count="2"><span style="font-size: 13px; color: #3B4557">{{m.text}}</span></sc-for>
 </div>
 </sc-if>
 
