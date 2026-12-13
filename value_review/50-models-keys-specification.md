@@ -16,7 +16,7 @@ use and which is the default, so that Extraction can later call those models wit
   bundled catalog of known models with an estimated cost per paper; ticking models and choosing the default; adding an
   own-server model by name.
 - **Out of scope** · Counting spending and blocking a run at its limit, choosing a model and key in a run's Setup, and
-  any call that sends a paper to a model (Extraction, PEND-07); prices of OpenAI and Google models (not in the catalog).
+  any call that sends a paper to a model (Extraction, PEND-07); reading prices from a provider (none lists them with its models).
 
 ## Business rules
 
@@ -34,6 +34,9 @@ use and which is the default, so that Extraction can later call those models wit
   allows it (0600 on Linux and in Docker), never in exports, `settings.json`, logs or error messages.
 - **BR-K07** · The only requests that leave the machine are the key tests, sent to the provider's own address or to
   the own-server URL the user typed (ADR-021).
+- **BR-K08** · The expert can type the price of any model, in dollars per million input and output tokens. It wins over the
+  catalog's. Estimates, the spending of the key and its monthly limit use it from then on; earlier calls are not counted
+  again. A model without a price has no estimate, and its calls do not count for the limit (ADR-046).
 
 ## Acceptance criteria
 
@@ -49,6 +52,7 @@ use and which is the default, so that Extraction can later call those models wit
 | AC-K08 | An own server | Save with its URL | `<url>/models` called; its models listed; a model can be added by name |
 | AC-K09 | Linux or Docker | After a save | `secrets.json` has mode 0600 |
 | AC-K10 | Settings page | Add a key, tick models, choose the default | Shown the same in a second browser; the key never comes back to the page |
+| AC-K11 | A model without a price, and one of the catalog | Type a price; remove it | The cost per paper follows it; the next call counts for the key; removing it goes back to the catalog's price or to none |
 
 ## Constraints and references
 

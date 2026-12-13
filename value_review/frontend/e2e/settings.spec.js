@@ -128,6 +128,43 @@ test('Extraction settings are stored by the service, with ranges', async ({ page
   await expect(card.getByText('Between 1 and 10.')).toBeVisible();
   await card.getByLabel('Papers at the same time').fill('4');
   await card.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toContainText('Extraction settings saved.');
+  await expect(page.getByRole('status')).toContainText('They apply to the next run you launch');
   expect((await server.api('/settings')).extraction).toEqual({ parallel: 4, retries: 2, minutes: 10, warn_usd: 5 });
+});
+
+test('the reasons and the units of Settings are the ones Review and Schema offer', async ({ page, server }) => {   // AC-T14
+  await page.goto('/#/settings/review');
+  const card = page.getByRole('region', { name: 'Review and export' });
+  await expect(card.getByLabel('Review: reasons to reject a value')).toHaveValue(/^The value is wrong\n/);
+  await card.getByLabel('Review: reasons to reject a value').fill('Wrong table\n\n  Wrong table  \nTypo');
+  await card.getByLabel('Schema: suggested units').fill('K'.repeat(41));
+  await expect(card.getByText('At most 40 characters each.')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await card.getByLabel('Schema: suggested units').fill('GPa\nK');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toContainText('Saved.');
+  await expect(card.getByLabel('Review: reasons to reject a value')).toHaveValue('Wrong table\nTypo');
+  const s = await server.api('/settings');
+  expect([s.reject_reasons, s.schema_units]).toEqual([['Wrong table', 'Typo'], ['GPa', 'K']]);
+  await page.goto('/#/review/default/paper/7');
+  await page.getByRole('button', { name: /^Reject/ }).first().click();
+  await expect(page.getByRole('group', { name: 'Quick reasons' }).getByRole('button')).toHaveText(['Wrong table', 'Typo']);
+});
+
+test.describe('with a workspace', () => {
+test.use({ withWorkspace: true });
+test('parsing starts with the tier of Settings', async ({ page, server }) => {   // AC-T13
+  await page.goto('/#/settings/extraction');
+  const card = page.getByRole('region', { name: 'Extraction' });
+  await card.getByLabel('Tier').selectOption('standard');
+  await card.getByLabel('Time limit per parsed paper (minutes)').fill('601');
+  await expect(card.getByText('Between 1 and 600 minutes.')).toBeVisible();
+  await card.getByLabel('Time limit per parsed paper (minutes)').fill('90');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toContainText('the next papers you parse');
+  expect((await server.api('/settings')).parsing).toEqual({ tier: 'standard', minutes: 90 });
+  await page.goto('/#/parsing');
+  await page.getByRole('button', { name: 'New parsing' }).click();
+  await expect(page.getByRole('dialog', { name: 'New parsing' }).getByLabel('Tier')).toHaveValue('standard');
+});
 });

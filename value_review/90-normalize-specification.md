@@ -33,7 +33,6 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
     - Validate: accept, accept a whole case, reject with a reason, correct, unsure;
     - Results and the CSV.
 - **Out of scope**
-  - Copy rules from another extraction;
   - computing calculated fields: they are shown as Calculated, with no values (OQ-N01);
   - tablet layouts;
   - models of Google and own servers (as in Extraction);
@@ -84,6 +83,9 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
   - The CSV has one column per output field (`<feature> · <field>`) plus `<feature> · unit`, with the Settings separator and encoding.
     A column that is empty in every row is left out (paper and record always stay); with no rows, every column is listed.
 - **BR-N10 · Try.** "Try on 10 values" calls the model on up to 10 reviewed values with the current, unsaved rule. Nothing is written except the key's spending.
+- **BR-N11 · Copy rules.** The current rules of another extraction can be copied for the features both have: the same field, or one with the same name, and the same type. Archived and calculated features are left out.
+  - Each chosen rule is saved as a new version here, with the note "Copied from <extraction>, v<n>". Nothing is normalized until the expert runs it. Values, validations and results are not copied.
+  - Ticked at first: only the features with no rule or unsaved change here and the same target unit. The others say what they replace, or that the unit is different.
 
 ## Acceptance criteria
 
@@ -102,6 +104,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 | AC-N11 | Validated, outdated and rejected values | Results; download the CSV | Only validated cells are filled; left-out counts; separator and encoding from Settings; no column of the CSV is empty in every row |
 | AC-N12 | A rule text | Try on 10 values | Results shown; no rule or value file written |
 | AC-N13 | Any Normalize action | — | Review's version files and the originals are byte-identical before and after |
+| AC-N14 | Two extractions with features in common, one with rules | Copy rules | The rules are listed with what they replace; the ticked ones become new versions with their note; the others do not change |
 
 ## Constraints and references
 

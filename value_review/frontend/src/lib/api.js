@@ -93,6 +93,8 @@ export const api = {
   testKey: async (id) => (await request(`/keys/${encodeURIComponent(id)}/test`, { method: 'POST' })).data,
   removeKey: async (id) => { await request(`/keys/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   models: async () => (await request('/models')).data,
+  // {input, output} dollars per million tokens, or null: back to the list's price (OP-K07)
+  saveModelPrice: async (id, price) => (await request('/models/price', { method: 'PUT', body: { id, price } })).data,
   // The workspace folder (62-workspace-interface-contract.md): GET looks, scan also loads what is new.
   workspace: async () => (await request('/workspace')).data,
   scanWorkspace: async () => (await request('/workspace/scan', { method: 'POST' })).data,
@@ -163,6 +165,7 @@ export const api = {
   normExtractions: async () => (await request('/normalize/extractions')).data.extractions,
   normFeatures: async (sid) => (await request(`/normalize/${N(sid)}/features`)).data,
   normRule: async (sid, fid) => (await request(`/normalize/${N(sid)}/rules/${N(fid)}`)).data,
+  normCopyRules: async (sid) => (await request(`/normalize/${N(sid)}/copy-rules`)).data.extractions,
   normRuleVersions: async (sid, fid) => (await request(`/normalize/${N(sid)}/rules/${N(fid)}/versions`)).data.versions,
   normRuleVersion: async (sid, fid, n) => (await request(`/normalize/${N(sid)}/rules/${N(fid)}/versions/${n}`)).data,
   saveNormRule: async (sid, fid, body, current) =>

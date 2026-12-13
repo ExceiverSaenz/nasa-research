@@ -44,13 +44,20 @@ tested_at, models_found}`. `provider` is `anthropic`, `openai`, `google` or `ser
 
 - `GET /models` → `{models: [{id: "<provider>:<model>", provider, name, note, usd_per_paper, source, available,
   enabled, default}], prices_as_of, tokens_per_paper}`. Order: the catalog, then models the keys listed (sorted), then
-  own-server models added by name. `source` is `catalog`, `provider` or `manual`. `usd_per_paper` is null when the
-  catalog has no price. Models that cannot write text are left out of the provider lists (OQ-K02).
+  own-server models added by name. `source` is `catalog`, `provider` or `manual`. `usd_per_mtok` (`{input, output}`) and
+  `usd_per_paper` are null without a price; `price_source` is `settings` (typed by the expert), `catalog` or null, and
+  `catalog_price` is the one that a typed price replaces. Models that cannot write text are left out of the provider lists (OQ-K02).
 - `PUT /models` `{enabled: [ids], default?: id, manual?: [names]}` → the same as GET. Every enabled model must be
   available (400 `model_unavailable` with `details.models`); `default` must be enabled (400); without `default` the
   first enabled model is the default.
-- Stored in `settings.json`: `models_enabled`, `default_model`, `manual_models` (not secret; kept by every settings
-  write).
+- Stored in `settings.json`: `models_enabled`, `default_model`, `manual_models`, `model_prices` (not secret; kept by every
+  settings write).
+
+## OP-K07 · The price of a model
+
+`PUT /models/price` `{id, price: {input, output} | null}` → the same as GET `/models`. Dollars per million tokens, 0 to
+100000 each; null removes the typed price (BR-K08). 404 `model_not_found` when the model is not in the list; 400
+`invalid_request`.
 
 ## Files
 

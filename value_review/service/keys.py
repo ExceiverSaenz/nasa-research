@@ -1,4 +1,4 @@
-"""API keys and models: OP-K01 to OP-K06 (52-models-keys-interface-contract.md; ADR-020 to ADR-022).
+"""API keys and models: OP-K01 to OP-K07 (52-models-keys-interface-contract.md; ADR-020 to ADR-022).
 
 A key is saved only after the provider accepted it (BR-K01) and is never returned: the API shows its last 4
 characters. Which models are ticked and the default one are not secret and live in settings.json (BR-K04).
@@ -56,6 +56,19 @@ class ModelsIn(BaseModel):
     manual: list[str] | None = Field(default=None, max_length=50)   # own-server models added by name
 
 
+class Price(BaseModel):
+    """Dollars per million tokens."""
+    model_config = ConfigDict(extra='forbid')
+    input: float = Field(ge=0, le=100_000, allow_inf_nan=False)
+    output: float = Field(ge=0, le=100_000, allow_inf_nan=False)
+
+
+class PriceIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: str = Field(max_length=210)
+    price: Price | None   # null: back to the catalog's price, or to none
+
+
 def bad(field, message):
     return ApiError(400, 'invalid_request', 'The request is not valid', {'pointers': [{'pointer': f'/body/{field}', 'message': message}]})
 
@@ -109,14 +122,18 @@ def install_keys(app, config, settings_now, save_settings, clock):
         enabled, default = set(settings['models_enabled']), settings['default_model']
         rows, seen = [], set()
 
-        def add(mid, provider, name, note, usd, source, available):
+        def add(mid, provider, name, note, listed_price, source, available):
             seen.add(mid)
-            rows.append({'id': mid, 'provider': provider, 'name': name, 'note': note, 'usd_per_paper': usd, 'source': source,
+            own = settings['model_prices'].get(mid)
+            price = own or listed_price
+            rows.append({'id': mid, 'provider': provider, 'name': name, 'note': note, 'source': source,
+                         'usd_per_mtok': price, 'price_source': 'settings' if own else 'catalog' if listed_price else None,
+                         'catalog_price': listed_price, 'usd_per_paper': per_paper(price) if price else None,
                          'available': available, 'enabled': available and mid in enabled, 'default': available and mid == default})
 
         for m in CATALOG['models']:
             mid = f"{m['provider']}:{m['model']}"
-            add(mid, m['provider'], m['name'], m['note'], per_paper(m['usd_per_mtok']), 'catalog', mid in listed)
+            add(mid, m['provider'], m['name'], m['note'], m['usd_per_mtok'], 'catalog', mid in listed)
         for mid in sorted(listed):
             provider, model = mid.split(':', 1)
             if mid not in seen and not any(w in model.lower() for w in NOT_TEXT):
@@ -253,4 +270,19 @@ def install_keys(app, config, settings_now, save_settings, clock):
                 raise bad('default', 'The default model must be one of the ticked ones.')
             default = payload.default if payload.default is not None else (enabled[0] if enabled else None)
             save_settings({'models_enabled': enabled, 'default_model': default, 'manual_models': manual})
+        return list_models()
+
+    # --- OP-K07 --------------------------------------------------------------------
+    @app.put(f'{API}/models/price')
+    def put_price(payload: PriceIn):
+        with store.lock:
+            settings = settings_now()
+            if payload.id not in {r['id'] for r in model_rows(read(), settings)}:
+                raise ApiError(404, 'model_not_found', f'No model {payload.id}')
+            prices = {k: v for k, v in settings['model_prices'].items() if k != payload.id}
+            if payload.price is not None:
+                if len(prices) >= 500:
+                    raise ApiError(422, 'too_many_prices', 'Remove a price before adding another (500 at most).')
+                prices[payload.id] = payload.price.model_dump()
+            save_settings({'model_prices': prices})
         return list_models()

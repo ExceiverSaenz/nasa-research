@@ -43,20 +43,24 @@ class Answer:
     data: dict
     input_tokens: int
     output_tokens: int
-    usd: float | None
     seconds: float
+    usd: float | None = None   # set where the prices of Settings are known (work.attempt, Normalize's runner)
     text_sha256: str | None = None   # of the parsed text the model read; None when it read the PDF
 
 
-def price(provider, model):
-    """{input, output} dollars per million tokens from the catalog, or None (ADR-022, ADR-029)."""
+def price(provider, model, prices):
+    """{input, output} dollars per million tokens, or None: the expert's price (``prices``, the ``model_prices`` of
+    Settings) before the catalog's (ADR-022, ADR-029, ADR-046)."""
+    own = prices.get(f'{provider}:{model}')
+    if own:
+        return own
     entry = next((m for m in CATALOG['models'] if m['provider'] == provider and m['model'] == model), None)
     return entry['usd_per_mtok'] if entry else None
 
 
-def cost(provider, model, input_tokens, output_tokens):
-    p = price(provider, model)
-    return None if p is None else round((input_tokens * p['input'] + output_tokens * p['output']) / 1_000_000, 6)
+def cost(provider, model, answer, prices):
+    p = price(provider, model, prices)
+    return None if p is None else round((answer.input_tokens * p['input'] + answer.output_tokens * p['output']) / 1_000_000, 6)
 
 
 def _anthropic(model, key, content, schema, timeout, subject):
@@ -181,4 +185,4 @@ def _call(provider, model, key, content, answer_schema, timeout, subject):
     errs = schemas.errors(answer_schema, data)
     if errs:
         raise ModelError('bad_answer', f'The answer does not have the expected shape ({errs[0][0] or "/"}).', True)
-    return Answer(data, tokens_in, tokens_out, cost(provider, model, tokens_in, tokens_out), seconds)
+    return Answer(data, tokens_in, tokens_out, seconds)

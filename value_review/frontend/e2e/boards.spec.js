@@ -90,3 +90,32 @@ test('Normalize: an extraction with no submitted paper says so', async ({ page }
   await page.goto('/#/normalize/default');
   await expect(page.getByRole('heading', { name: 'Nothing to normalize yet' })).toBeVisible();
 });
+
+test('Normalize: rules copied from another extraction are saved here as versions', async ({ page, server }) => {   // AC-N14
+  await setUp(server);
+  await server.api('/sources/model-b/papers/7/versions', send({ state: EMPTY }, 'POST', { 'If-Match': '"0"' }));
+  const rule = (text) => send({ decision: 'norm', text, output_fields: [{ label: 'Value', on: true }] }, 'POST', { 'If-Match': '"0"' });
+  await page.goto('/#/normalize/default');
+  await page.getByRole('button', { name: 'Copy rules from another extraction…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Copy rules from another extraction' });
+  await expect(dialog.getByRole('status')).toHaveText('No other extraction has a saved rule for a feature of this one.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const fields = (await server.api('/normalize/model-b/features')).features.filter((f) => f.type !== 'calculated').map((f) => f.field_id);
+  const second = fields.find((f) => f !== 'yield_strength');
+  await server.api('/normalize/model-b/rules/yield_strength/versions', rule('Convert to MPa.'));
+  await server.api(`/normalize/model-b/rules/${second}/versions`, rule('Other rule.'));
+  await server.api(`/normalize/default/rules/${second}/versions`, rule('Mine.'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Copy rules from another extraction…' }).click();
+  await expect(dialog.getByLabel('Extraction')).toHaveValue('model-b');
+  await expect(dialog.getByRole('checkbox', { name: 'Copy Yield strength' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox').and(dialog.locator(':not(:checked)'))).toHaveCount(1);   // the one that would replace a rule
+  await expect(dialog).toContainText('replaces v1 here');
+  await dialog.getByRole('button', { name: 'Copy 1 rule' }).click();
+  await expect(page.getByText('1 rule copied from Model B. Check it before you run it.')).toBeVisible();
+  await page.getByRole('button', { name: /^Yield strength/ }).click();
+  await expect(page.getByLabel('Rule · in your own words')).toHaveValue('Convert to MPa.');
+  expect((await server.api('/normalize/default/rules/yield_strength/versions')).versions[0].note).toBe('Copied from Model B, v1');
+  expect((await server.api(`/normalize/default/rules/${second}`)).text).toBe('Mine.');
+});

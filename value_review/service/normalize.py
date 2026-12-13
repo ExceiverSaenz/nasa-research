@@ -1,4 +1,4 @@
-"""Normalize on the service: OP-N01 to OP-N10 (92-normalize-interface-contract.md; 90-normalize-specification.md;
+"""Normalize on the service: OP-N01 to OP-N11 (92-normalize-interface-contract.md; 90-normalize-specification.md;
 ADR-033 to ADR-035, ADR-045).
 
 An extraction is a Review source (a folder pair or a workspace run). Its input is the latest submitted version of each
@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..domain import normalize as nz
 from ..domain.review_schema import fields_of
+from ..domain.schema_rules import same_name
 from ..ingest import features as guide
 from ..storage import StorageError
 from ..storage.normalize import FIELD_ID, NormalizeStore
@@ -34,7 +35,7 @@ from . import workspace
 API = '/api/v1/normalize'
 SECONDS_PER_BATCH = 20   # the estimate's time per batch before any batch has been timed
 MAX_VALUES_SHOWN = 80    # different reviewed values the assistant sees, the most frequent first
-REASONS = ['Wrong conversion', 'Value and uncertainty swapped', 'Should not be normalized', 'Wrong case for this value']
+RULE_CONTENT = ('decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals')
 
 
 @dataclass
@@ -144,8 +145,7 @@ def rule_out(field, rule, n):
         return {'n': 0, 'decision': nz.default_decision(field) if field else 'none', 'text': '', 'context': '',
                 'output_fields': nz.default_output_fields(field) if field else [{'label': 'Value', 'on': True}],
                 'follow_examples': False, 'examples': [], 'decimals': 'paper', 'saved_at': None, 'saved_by': None, 'note': ''}
-    return {'n': n, **{k: rule[k] for k in ('decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals',
-                                             'saved_at', 'saved_by', 'note')}}
+    return {'n': n, **{k: rule[k] for k in (*RULE_CONTENT, 'saved_at', 'saved_by', 'note')}}
 
 
 # The schema's "The model may suggest new values", for a category.
@@ -387,6 +387,39 @@ def install_normalize(app, ctx: NormalizeContext):
             raise ApiError(404, 'version_not_found', f'No version {n} of this rule', {'problem': problem} if problem else None)
         return {**rule_out(f, data, n), 'field_id': fid, 'restored_from': data.get('restored_from')}
 
+    @app.get(f'{API}/{{sid}}/copy-rules')
+    def copyable_rules(sid: str):
+        """The current rules of the other extractions for the features this one also has: the same field, or one with the
+        same name. Nothing is copied here: the browser saves the chosen ones as new versions (OP-N11)."""
+        def open_fields(one):
+            c, reviewed, _current, _papers = inputs(one)
+            fields, _ref, _problem = all_features(one, c, reviewed)
+            return [f for f in fields if not f.get('archived') and f['type'] != 'calculated']
+        kinds = lambda f: {f['type'], f.get('schema_type', f['type'])}   # noqa: E731
+        here, out = open_fields(sid), []
+        for s in known_sources():
+            if s['sid'] == sid or not ctx.store(s['sid']).ruled_fields():
+                continue
+            try:
+                there = open_fields(s['sid'])
+            except ApiError:   # its folder is not there now
+                continue
+            by_id, by_name = {f['field_id']: f for f in there}, {same_name(f['label']): f for f in there}
+            rules = []
+            for f in here:
+                g = by_id.get(f['field_id']) or by_name.get(same_name(f['label']))
+                k, rule, _problems = current_rule(s['sid'], g['field_id']) if g else (0, None, [])
+                if rule is None or not kinds(f) & kinds(g):   # a rule for another kind of value would not fit
+                    continue
+                mine_k, mine, _problems = current_rule(sid, f['field_id'])
+                content = {key: rule[key] for key in RULE_CONTENT}
+                rules.append({'field_id': f['field_id'], 'label': f['label'], 'unit': f['unit'], 'from_label': g['label'], 'from_unit': g['unit'],
+                              'from_version': k, 'version': mine_k, 'same': mine is not None and all(mine[key] == content[key] for key in RULE_CONTENT),
+                              'rule': content})
+            if rules:
+                out.append({'sid': s['sid'], 'name': s['name'], 'set': s['set'], 'rules': rules})
+        return {'extractions': out}
+
     def save_rule(sid, fid, request, content, note, restored_from=None):
         f, *_ = find_field(sid, fid)
         if f.get('archived') or f['type'] == 'calculated':
@@ -419,7 +452,7 @@ def install_normalize(app, ctx: NormalizeContext):
         data, problem = ctx.store(sid).read_rule(fid, n) if n >= 1 and FIELD_ID.fullmatch(fid) else (None, None)
         if data is None:
             raise ApiError(404, 'version_not_found', f'No version {n} of this rule', {'problem': problem} if problem else None)
-        content = {k: data[k] for k in ('decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals')}
+        content = {k: data[k] for k in RULE_CONTENT}
         out = save_rule(sid, fid, request, content, f'Restored from v{n}', restored_from=n)
         response.headers['ETag'] = _etag(out['n'])
         return out
@@ -464,8 +497,8 @@ def install_normalize(app, ctx: NormalizeContext):
 
     def estimate_of(work, model, key_id):
         provider, name = model.split(':', 1) if ':' in model else (model, '')
-        price = models.price(provider, name)
-        settings = ctx.settings_now()['extraction']
+        everything = ctx.settings_now()
+        settings, price = everything['extraction'], models.price(provider, name, everything['model_prices'])
         n_values = sum(len(t) for _f, _r, _k, t in work.values())
         n_batches = sum(len(nz.batches(t)) for _f, _r, _k, t in work.values())
         usd = None
@@ -575,7 +608,7 @@ def install_normalize(app, ctx: NormalizeContext):
         out.sort(key=lambda x: (-x['n'], x['case']))
         return {'field_id': fid, 'label': f['label'], 'unit': f['unit'], 'rule_version': k,
                 'output_fields': [o['label'] for o in rule_out(f, rule, k)['output_fields'] if o['on']],
-                'not_normalized': sum(1 for i in mine if i not in stored), 'cases': out, 'reasons': REASONS,
+                'not_normalized': sum(1 for i in mine if i not in stored), 'cases': out, 'reasons': ctx.settings_now()['normalize_reasons'],
                 'problems': [problem] if problem else []}
 
     def change_values(sid, fid, change):
@@ -794,7 +827,8 @@ class Runner:
     def call(self, field, rule, batch, model, key_id, should_stop=lambda: False):
         """({value id: result}, usd) for one batch, with the retries of Settings. Raises models.ModelError."""
         ext = self.ctx.extraction
-        settings = self.ctx.settings_now()['extraction']
+        everything = self.ctx.settings_now()
+        settings = everything['extraction']
         _k, system_text = self.system_prompt()
         prompt = build_prompt(system_text, field, rule, batch)
         provider, name = model.split(':', 1)
@@ -811,6 +845,7 @@ class Runner:
                     break
                 time.sleep(min(2 ** attempt, 30) * ext.backoff)
                 continue
+            answer.usd = models.cost(provider, name, answer, everything['model_prices'])
             if answer.usd:
                 ext.spending.add(key_id, ext.month(), answer.usd)
             return nz.answer_by_id(batch, answer.data), answer.usd or 0

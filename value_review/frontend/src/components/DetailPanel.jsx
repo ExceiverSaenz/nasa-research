@@ -3,10 +3,7 @@ import { displayValue, STATUS_LABEL } from '../lib/values.js';
 import { noteForVerdict } from '../lib/state.js';
 import { charDiff, findSymbols, replaceName } from '../lib/textDiff.js';
 import { CHECK_TEXT, fit, WARNING_TEXT } from '../lib/fieldFit.js';
-
-export const REJECT_REASONS = ['The value is wrong', 'It belongs to another record', 'It belongs to another column',
-  'The paper does not say this', 'The highlight points to the wrong place'];
-export const UNSURE_REASONS = ['Needs a second opinion', 'The value is hard to read', 'Not sure which record', 'Not sure which column'];
+import { useSettings } from './useProfile.js';
 
 const ACTION_TEXT = {
   fracture_stress_not_yield: 'This number may be a fracture stress, not a yield strength.',
@@ -37,6 +34,7 @@ export default function DetailPanel({ row, index, total, onPrev, onNext, label, 
   onDecide, onClear, onShowPage, toast, boxes = [], onShowBox, onRemoveBox, onRestoreBox,
   columnOptions = [], recordOptions = [], moves = {}, onMoveColumn, onMoveRecord, onRemoveValue, commands, compact,
   showCtx = true, decidedBy = '', lastEdit = '' }) {
+  const settings = useSettings();
   const [whereOpen, setWhereOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draftV, setDraftV] = useState('');
@@ -87,7 +85,7 @@ export default function DetailPanel({ row, index, total, onPrev, onNext, label, 
     if (!draftV.trim()) { setError('Type the corrected value.'); return; }
     onDecide('corrected', { value: draftV, unit: draftU, note: noteFor('corrected') });
   };
-  const reasons = asking === 'unsure' ? UNSURE_REASONS : REJECT_REASONS;
+  const reasons = settings ? settings[asking === 'unsure' ? 'unsure_reasons' : 'reject_reasons'] : [];   // BR-T08
   const valChanged = draftV !== (row.originalValue || '');
   const unitChanged = draftU !== (row.originalUnit || '');
   const changed = valChanged || unitChanged;

@@ -24,7 +24,7 @@ export default class RulesLogic extends DCLogic {
       list: [], data: null, rules: {}, edits: {}, versions: {}, hvRule: {}, models: [], keys: [], sysN: null,
       sel: null, q: '', filter: 'all', fmtAll: false, rmode: 'edit', acts: {}, fieldNew: '', asstMsg: '', chats: {}, asking: null,
       cust: { open: false, name: '', act: '' }, exOpen: false, exSel: null, exOut: '',
-      tryOn: false, trial: {}, dlg: null, hv: null, hmode: 'compare', lq: '',
+      tryOn: false, trial: {}, dlg: null, copy: null, hv: null, hmode: 'compare', lq: '',
       ln: { model: null, key: null }, estimate: null, saving: false,
     };
     this.polling = false;
@@ -189,6 +189,58 @@ export default class RulesLogic extends DCLogic {
         toast: `v${n} restored as v${out.n}. The values it normalized are marked Outdated.` });
       await this.refresh();
     } catch (e) { this.fail(e); }
+  }
+
+  // Copy rules (OP-N11): each chosen rule is saved here as a new version with a note. What this feature had stays in its
+  // versions, so a rule that is already here is only replaced when the expert ticks it.
+  async openCopy() {
+    this.setState({ dlg: 'copy', copy: null });
+    try {
+      const list = await api.normCopyRules(this.state.sid);
+      this.setState({ copy: { list, from: list.length ? list[0].sid : '', on: this.copyFirst(list[0]), busy: false } });
+    } catch (e) { this.setState({ dlg: null }); this.fail(e); }
+  }
+
+  copyFirst(one) {
+    const { edits } = this.state;
+    return Object.fromEntries((one ? one.rules : []).map((r) => [r.field_id, !r.version && !edits[r.field_id] && r.unit === r.from_unit]));
+  }
+
+  async copyRules() {
+    const { sid, copy } = this.state, one = copy.list.find((x) => x.sid === copy.from);
+    const chosen = one.rules.filter((r) => copy.on[r.field_id] && !r.same);
+    if (!chosen.length || copy.busy) return;
+    this.setState({ copy: { ...copy, busy: true } });
+    const done = [], failed = [];
+    for (const r of chosen) {
+      try {
+        await api.saveNormRule(sid, r.field_id, { ...r.rule, note: `Copied from ${one.name}, v${r.from_version}`.slice(0, 200) }, r.version);
+        done.push(r.field_id);
+      } catch (e) { failed.push(`${r.label} (${e.code === 'version_conflict' ? 'saved meanwhile' : e.message})`); }
+    }
+    const edits = { ...this.state.edits }, rules = { ...this.state.rules }, versions = { ...this.state.versions };
+    done.forEach((fid) => { delete edits[fid]; delete rules[fid]; delete versions[fid]; });
+    this.setState({ dlg: null, copy: null, edits, rules, versions,
+      toast: `${done.length} ${done.length === 1 ? 'rule' : 'rules'} copied from ${one.name}. Check ${done.length === 1 ? 'it' : 'them'} before you run ${done.length === 1 ? 'it' : 'them'}.${failed.length ? ` Not copied: ${failed.join(', ')}.` : ''}` });
+    await this.refresh();
+    if (this.state.sel && !this.state.rules[this.state.sel]) await this.loadRule(this.state.sel);
+  }
+
+  renderCopy() {
+    const { copy, edits } = this.state;
+    const one = copy ? copy.list.find((x) => x.sid === copy.from) : null;
+    const rows = (one ? one.rules : []).map((r) => {
+      const from = r.rule.decision === 'norm' ? `Rule v${r.from_version} there` : `Keep as is, v${r.from_version} there`;
+      const here = r.same ? 'the same as here' : (r.version ? `replaces v${r.version} here, and its normalized values become Outdated` : (edits[r.field_id] ? 'replaces your unsaved changes here' : 'no rule here yet'));
+      return { name: r.label, from: r.from_label !== r.label ? ` (there “${r.from_label}”)` : '', note: `${from} · ${here}`, on: !r.same && !!copy.on[r.field_id], off: r.same || copy.busy,
+        hasWarn: r.unit !== r.from_unit, warn: `Its target unit there is ${r.from_unit || 'none'}, and here ${r.unit || 'none'}. Check the rule after copying it.`,
+        toggle: () => this.setState({ copy: { ...copy, on: { ...copy.on, [r.field_id]: !copy.on[r.field_id] } } }) };
+    });
+    const n = rows.filter((r) => r.on).length, off = !n || copy.busy;
+    return { copyLoading: !copy, copyNone: !!copy && !copy.list.length, copyHas: !!one, copyRows: rows, copyFrom: copy ? copy.from : '',
+      copySources: (copy ? copy.list : []).map((x) => ({ id: x.sid, name: `${x.name}${x.set ? ` · ${x.set}` : ''} · ${x.rules.length} ${x.rules.length === 1 ? 'rule' : 'rules'}` })),
+      onCopyFrom: (e) => this.setState({ copy: { ...copy, from: e.target.value, on: this.copyFirst(copy.list.find((x) => x.sid === e.target.value)) } }),
+      copyOff: off, copyOp: off ? 0.5 : 1, copyBtn: copy && copy.busy ? 'Copying…' : `Copy ${n} ${n === 1 ? 'rule' : 'rules'}`, doCopy: () => { if (!off) this.copyRules(); } };
   }
 
   async openRun() {
@@ -464,7 +516,7 @@ export default class RulesLogic extends DCLogic {
     return {
       runBtnLabel: active ? 'Show progress' : (ready.length ? `Run ready rules (${ready.length})` : 'No rule is ready to run'),
       runOff: !ready.length && !active, runOp: !ready.length && !active ? 0.5 : 1, openRun: () => this.openRun(),
-      openCopy: () => this.setState({ dlg: 'copy' }), copyRows: [],
+      openCopy: () => this.openCopy(), ...this.renderCopy(),
       dlgOpen: !!st.dlg, dlgBackdrop: (e) => { if (e && e.target === e.currentTarget) this.setState({ dlg: null }); }, closeDlg: () => this.setState({ dlg: null }),
       dRun: st.dlg === 'run', dHist: st.dlg === 'hist', dCopy: st.dlg === 'copy',
       lnTitle: active ? (ap.status === 'paused' ? 'Paused' : 'Normalizing') : (shown ? 'Normalization finished' : 'Run ready rules'),
@@ -476,7 +528,7 @@ export default class RulesLogic extends DCLogic {
       onLnKey: (e) => this.setLn({ key: e.target.value }),
       lnFeatures: ready.map((f) => f.label).join(', ') || '—', lnValues: est ? `${est.values} reviewed values · ${est.batches} ${est.batches === 1 ? 'request' : 'requests'}` : '—',
       lnSysV: st.sysN ? `v${st.sysN}` : '—',
-      lnEstimate: est && est.values ? (est.usd == null ? `about ${est.minutes} min · cost unknown (no price for this model)` : `about ${money(est.usd)} · about ${est.minutes} min`) : '—',
+      lnEstimate: est && est.values ? (est.usd == null ? `about ${est.minutes} min · cost unknown (set this model’s price in Settings)` : `about ${money(est.usd)} · about ${est.minutes} min`) : '—',
       lnOver: !!(est && est.over_warning), lnWarn: est ? money(est.warn_usd) : '',
       lnKeyBad: !!firstBlock, lnKeyWarn: firstBlock ? firstBlock.message : '',
       lnHasAlt: !!alt, lnAltLabel: alt ? `Use ${alt.name}` : '', lnUseAlt: () => { if (alt) this.setLn({ key: alt.id }); },

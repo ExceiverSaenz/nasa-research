@@ -42,7 +42,7 @@ class Models(unittest.TestCase):
     def test_anthropic(self):
         answer = self.call()
         self.assertEqual([v['field_id'] for v in answer.data['values']], ['yield_strength', 'ultimate_tensile_strength', 'material'])
-        self.assertEqual((answer.input_tokens, answer.output_tokens, answer.usd), (1000, 200, 0.008))   # $4 and $20 per million
+        self.assertEqual((answer.input_tokens, answer.output_tokens, models.cost('anthropic', 'claude-opus-5-5', answer, {})), (1000, 200, 0.008))   # $4 and $20 per million
         sent = self.fake.requests[-1]
         self.assertEqual((sent['path'], sent['model'], sent['prompt'], sent['pdf_bytes']),
                          ('/anthropic/v1/messages', 'claude-opus-5-5', 'Extract the values.', self.pdf.stat().st_size))
@@ -52,7 +52,8 @@ class Models(unittest.TestCase):
 
     def test_openai(self):
         answer = self.call('openai', 'gpt-test-1', OPENAI)
-        self.assertEqual((len(answer.data['records']), answer.usd), (2, None))   # no catalog price (OQ-X01)
+        self.assertEqual((len(answer.data['records']), models.cost('openai', 'gpt-test-1', answer, {})), (2, None))   # no price (OQ-X01)
+        self.assertEqual(models.cost('openai', 'gpt-test-1', answer, {'openai:gpt-test-1': {'input': 2, 'output': 10}}), 0.004)   # ADR-046
         sent = self.fake.requests[-1]
         self.assertEqual((sent['path'], sent['headers']['authorization'], sent['pdf_bytes']),
                          ('/openai/responses', f'Bearer {OPENAI}', self.pdf.stat().st_size))

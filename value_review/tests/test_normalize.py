@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from value_review import schemas  # noqa: E402
 from value_review.domain import normalize as nz  # noqa: E402
 from value_review.domain.state import empty_state  # noqa: E402
+from value_review.ingest import ingest_run  # noqa: E402
 from value_review.service import sources as pairs  # noqa: E402
 from value_review.tests.test_extraction_runs import SONNET, ExtractionBase  # noqa: E402
 
@@ -273,6 +274,43 @@ class Service(ExtractionBase):
         self.assertEqual([(x['reviewed'], x['display']) for x in r.json()['results']], [('710 ± 25 MPa', '710 · ± 25 MPa')])
         self.assertFalse((self.data / 'normalize' / SID / 'values').exists())
         self.assertFalse((self.data / 'normalize' / SID / 'rules').exists())
+
+    def test_rules_of_another_extraction(self):   # AC-N14, BR-N11
+        self.save(text='Convert to MPa.', examples=[{'raw': '1 ksi', 'out': '6.89 MPa'}])
+        pair = self.c.get('/api/v1/settings').json()['sources'][0]
+        other = {'name': 'Again', 'run_dir': pair['run_dir'], 'pdf_dir': pair['pdf_dir']}
+        r = self.c.put('/api/v1/settings', json={'sources': [pair, other]})
+        self.assertEqual(r.status_code, 200, r.text)
+        sid = r.json()['sources'][1]['id']
+        self.assertEqual(self.c.get(f'{API}/{SID}/copy-rules').json(), {'extractions': []})   # the other one has no rules
+        ingest_run(self.run, self.pdfs, pairs.source_dir(self.data, sid) / 'originals')
+        r = self.c.post(f'/api/v1/sources/{sid}/papers/7/versions', json={'state': empty_state()}, headers={'If-Match': '"0"'})
+        self.assertEqual(r.status_code, 201, r.text)
+        got = self.c.get(f'{API}/{sid}/copy-rules').json()['extractions']
+        self.assertEqual([(x['sid'], len(x['rules'])) for x in got], [(SID, 1)])
+        rule = got[0]['rules'][0]
+        self.assertEqual((rule['field_id'], rule['from_version'], rule['version'], rule['same'], rule['rule']['text'], rule['rule']['examples']),
+                         (YS, 1, 0, False, 'Convert to MPa.', [{'raw': '1 ksi', 'out': '6.89 MPa'}]))
+        self.assertEqual(self.c.get(f'{API}/{sid}/rules/{YS}').json()['n'], 0)   # looking copies nothing
+        r = self.c.post(f'{API}/{sid}/rules/{YS}/versions', json={**rule['rule'], 'note': 'Copied from run, v1'}, headers={'If-Match': '"0"'})
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertTrue(self.c.get(f'{API}/{sid}/copy-rules').json()['extractions'][0]['rules'][0]['same'])
+
+    def test_the_reasons_come_from_settings(self):   # BR-T08
+        self.c.put('/api/v1/settings', json={'normalize_reasons': ['Wrong unit']})
+        self.assertEqual(self.c.get(f'{API}/{SID}/features/{YS}/values').json()['reasons'], ['Wrong unit'])
+
+    def test_a_typed_price_counts_for_the_key(self):   # ADR-046
+        self.save()
+        model = 'openai:gpt-test-1'
+        self.assertIsNone(self.c.get(f'{API}/{SID}/estimate', params={'model': model}).json()['usd'])
+        self.c.put('/api/v1/models/price', json={'id': model, 'price': {'input': 100, 'output': 100}})
+        self.assertTrue(self.c.get(f'{API}/{SID}/estimate', params={'model': model}).json()['price_known'])
+        self.assertEqual(self.ask('- Range: keep both bounds.', model=model).status_code, 200)
+        spent = next(k for k in self.c.get('/api/v1/keys').json() if k['id'] == self.openai)['spent_usd']
+        self.assertGreater(spent, 0)
+        self.c.patch(f'/api/v1/keys/{self.openai}', json={'monthly_limit_usd': spent / 2})
+        self.assertEqual(self.apply(model=model).json()['error']['code'], 'key_at_limit')
 
     def test_keep_as_is_exports_the_reviewed_value(self):   # BR-N09
         self.save(decision='keep', text='')

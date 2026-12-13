@@ -164,9 +164,10 @@ class Launcher:
 
     def estimate(self, run, papers):
         provider, model = run['model'].split(':', 1) if run['model'] else (None, None)
-        price = models.price(provider, model) if model else None
+        everything = self.ctx.settings_now()
+        settings = everything['extraction']
+        price = models.price(provider, model, everything['model_prices']) if model else None
         n = len(papers)
-        settings = self.ctx.settings_now()['extraction']
         from ..keys import per_paper
         parsed = bool(work.parsed_run(run))
         if price and parsed:

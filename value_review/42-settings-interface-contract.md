@@ -24,6 +24,11 @@ Every field of PUT is optional: a field left out keeps its value (BR-T02). GET r
 | `keep_schema_versions` | 1–200 per schema (OP-S12) | 20 |
 | `keep_rule_versions` | 1–200 per feature (used by Normalize, PEND-08) | 20 |
 | `extraction` | `{parallel 1–10, retries 0–5, minutes 1–60, warn_usd 0–100000}`, sent whole | `{3, 2, 10, 5}` |
+| `parsing` | `{tier flash\|basic\|standard\|advanced, minutes 1–600}`, sent whole; the time limit is per paper | `{advanced, 60}` |
+| `reject_reasons`, `unsure_reasons`, `normalize_reasons` | At most 20 texts of 1–120 characters; trimmed, empty and repeated ones dropped | The texts of the canvas |
+| `schema_units` | The same, up to 40 characters | MPa, %, mm, °C, h, 1/s, dpa, µm |
+
+`models_enabled`, `default_model`, `manual_models` and `model_prices` are returned too, and written by OP-K06 and OP-K07.
 
 - **Older clients and files** · `autosave_minutes` (1–60) is still accepted by PUT and read from an older file, as 60
   seconds up to 3 minutes and 300 above; it is not returned and is dropped on the next save.

@@ -114,7 +114,8 @@ def attempt(ctx, run, call, should_stop=lambda: False):
     """(answer, attempts) of ``call(provider, model, key, timeout)`` with the run's model and key, trying again on
     failures that may pass (Settings: retries, time limit per paper). Each attempt that the provider billed adds to the
     key's spending. Raises ModelError after the last."""
-    settings = ctx.settings_now()['extraction']
+    everything = ctx.settings_now()
+    settings = everything['extraction']
     provider, model = run['model'].split(':', 1)
     attempts, last = 0, None
     for turn in range(1 + settings['retries']):
@@ -129,6 +130,7 @@ def attempt(ctx, run, call, should_stop=lambda: False):
                 break
             time.sleep(min(2 ** turn, 30) * ctx.backoff)
             continue
+        answer.usd = models.cost(provider, model, answer, everything['model_prices'])
         if answer.usd:
             ctx.spending.add(run['key_id'], ctx.month(), answer.usd)
         return answer, attempts
