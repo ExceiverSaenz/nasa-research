@@ -17,6 +17,7 @@ token*.json
 .aws/
 .codex/
 # Research data, model weights and generated artifacts
+/workspace/
 *.pdf
 *.docx
 *.zip

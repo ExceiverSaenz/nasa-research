@@ -1,3 +1,5 @@
+> **Out of date.** This describes `new_code/`, an earlier pipeline that is no longer in this repository. To use the app, start at the [README](README.md).
+
 # Ejecutar new_code desde un clon
 
 El repositorio contiene las fuentes actuales de `new_code/`, sus manifiestos de
