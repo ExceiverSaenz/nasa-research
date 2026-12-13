@@ -8,10 +8,11 @@
 
 ## Operations
 
-- **`GET /parsing-jobs`** (OP-P04) → `{job, service}`. `service` is `{configured, ready, parser, variant, version,
-  device}`. `job` is null, or the running or last job: `{set, name, running, stopping, total, done, paper, failed:
-  {paper: reason}, started_at, ended_at, problem}`.
-- **`POST /parsing-jobs`** (OP-P05) `{set, name, papers?}` → 202 `{job}`. Makes the run, or adds to one the tool made.
+- **`GET /parsing-jobs`** (OP-P04) → `{job, service}`. `service` is `{configured, ready, parser, version, device,
+  tiers}`; `tiers` are those it can run now. `job` is null, or the running or last job: `{set, name, running, stopping, total, done, paper, tier,
+  failed: {paper: reason}, started_at, ended_at, problem}`.
+- **`POST /parsing-jobs`** (OP-P05) `{set, name, tier?, papers?}` → 202 `{job}`. Makes the run, or adds to one the tool made.
+  `tier` is `flash`, `basic`, `standard` or `advanced`; without it, the run's own, or `advanced` for a new run.
   Without `papers`, every PDF of the set that has no folder in the run.
 - **`POST /parsing-jobs/stop`** (OP-P06) → `{job}`.
 
@@ -22,6 +23,7 @@
 | No workspace; the service is not set or not answering | 409 `workspace_not_set`, `parser_not_ready` |
 | A job is running | 409 `parsing_running` |
 | A run with that name was copied in; the run has another version | 409 `name_taken`, `other_version` |
+| Another tier than the run's; a tier the service cannot run now | 409 `other_tier`, `tier_not_ready` |
 | No paper is missing | 409 `nothing_to_parse` |
 
 ## Files written in `parsed/<set>/<run>/`
@@ -33,7 +35,7 @@
 | `<n>/lines.json` | `{schema: "tensile-lines/1", source, pages: [{page, blocks: [{index, type, bbox, lines: [{bbox, text}]}]}]}` |
 | `<n>/manifest.json` | `{pdf_sha256, parser, variant, version, parsed_at, files: {name: sha256}}` |
 
-`page` counts from 1 and `index` is the block's position in `middle.json`. Every `bbox` is `[left, top, right, bottom]`
+`variant` is the tier. `page` counts from 1 and `index` is the block's position in `middle.json`. Every `bbox` is `[left, top, right, bottom]`
 from 0 to 1 of the page as it is shown (CropBox and rotation), origin at the top left. `lines` is empty for a figure and
 for a page without a text layer.
 

@@ -36,13 +36,14 @@ of it is used.
 - **BR-P04** · `run.json` and `manifest.json` are optional, because MinerU does not write them. Without `run.json` the
   parser and version come from `middle.json`; the variant and date stay unknown. Without `manifest.json` the paper is
   Parsed and the page says that a change of the PDF cannot be detected. What is not known is never guessed.
-- **BR-P05** · A paper's title is the first heading of its text. Pages, tables and figures are counted in `middle.json`
+- **BR-P05** · A paper's title is the first main heading (`#`) of its text, or the first heading of any level. Pages, tables and figures are counted in `middle.json`
   (MinerU 4); another form shows "—".
 - **BR-P06** · The text is shown as a preview (the default) or as Markdown, exactly as it is in the file. The choice
   stays when another paper of the run is picked.
 - **BR-P15** · The preview draws headings, tables, formulas and the paper's own images. The text comes from a PDF and is
   not trusted: no script, form or style in it works, no image is asked of another server, and only http(s) links open,
-  in another tab.
+  in another tab. What MinerU reads inside a figure is closed and marked as not being text of the paper: with
+  Advanced it is a language model's description, whose numbers are estimates.
 - **BR-P07** · Opening the tab reads the folder again, so a run copied in meanwhile appears without a reload.
 
 ## Acceptance criteria

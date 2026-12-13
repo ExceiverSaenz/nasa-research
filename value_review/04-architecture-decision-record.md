@@ -1408,3 +1408,37 @@ click away, because it is what an extraction reads.
 ### Consequences
 
 - Wrong characters in the text (a PDF font without a correct character table) look wrong in both views.
+
+## ADR-044 · The tier of MinerU is chosen for each run, Advanced by default, with its language model in llama.cpp
+
+**Status** · Accepted (the user asked for the choice and the default)
+**Date** · 2026-12-12
+**Reference** · BR-P16, BR-P17, AC-P19, AC-P20, BR-X14, AC-X25; extends ADR-042
+
+### Context
+
+MinerU 4 has four tiers: Flash, Basic, Standard and Advanced. The tool only had Basic, which reads tables with shared
+cells badly. Standard and Advanced also need MinerU2.5-Pro, a language model of 1.2B parameters that reads images.
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| llama.cpp with CUDA in its own container (chosen) | Runs in 6 GB of GPU memory beside the small models; about 9.5 GB on disk; can be replaced by address | A third container |
+| The llama.cpp inside the MinerU package | Nothing to add | Uses Vulkan, which Docker on Windows does not give: on the processor, 5 pages did not finish in 9 minutes |
+| vLLM | Faster with many requests | 8 GB of GPU memory or more; a much larger image |
+
+### Decision and rationale
+
+Measured on an RTX 3050 laptop with 6 GB. In Table 2 of tensile 10, 100 of 100 numbers are in their row and column with
+Standard and Advanced, and 8 of 100 with Basic, against the transcription of the PDF made for the Table Transformer
+experiment. In Table 2 of tensile 2, only Advanced corrects the headers (σ_y, n): Basic and Standard take them from the
+text of the PDF, which is damaged.
+
+### Consequences
+
+- Without a GPU only Flash and Basic are offered.
+- Advanced writes estimates of what charts show into `markdown.md`. Parsing marks them and Extraction does not read them.
+- A value shared by several materials is written once, in the first row, with the others empty.
+- A language model can write text that is not in the PDF. Quotes are still looked for in the PDF (BR-X12, BR-X15).
+- Table Transformer is not needed for the table that motivated it. It was not compared on other tables.

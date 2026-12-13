@@ -38,6 +38,7 @@ def parsed(pdf):
 class FakeParser:
     def __init__(self):
         self.version, self.fail, self.zip_for, self.received = '4.0.12', {}, {}, []
+        self.tiers, self.asked = ['flash', 'basic', 'standard', 'advanced'], []   # what it can run; the tier of each PDF
         self.hold = threading.Event()
         self.hold.set()
         fake = self
@@ -55,12 +56,13 @@ class FakeParser:
                 self.wfile.write(body)
 
             def do_GET(self):
-                self.answer(200, {'parser': 'mineru', 'variant': 'basic', 'version': fake.version, 'device': 'Test GPU', 'busy': False})
+                self.answer(200, {'parser': 'mineru', 'version': fake.version, 'tiers': fake.tiers, 'device': 'Test GPU', 'busy': False})
 
             def do_POST(self):
                 pdf = self.rfile.read(int(self.headers['Content-Length']))
                 sha = hashlib.sha256(pdf).hexdigest()
                 fake.received.append(sha)
+                fake.asked.append(self.path.partition('tier=')[2])
                 fake.hold.wait(20)
                 if sha in fake.fail:
                     self.answer(500, {'message': fake.fail[sha]})

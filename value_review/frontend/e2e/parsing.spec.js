@@ -58,7 +58,7 @@ test.describe('with a workspace', () => {
     fs.writeFileSync(path.join(dir, 'markdown.md'), ['# Title', '![](images/a.png)', '![far](https://example.com/far.png)', 'Strain rate $10 ^ { - 3 }$ and',
       '$$', '\\sigma = C', '$$', '<table><tr><td colspan="2">$L _ { 0 }$ in mm</td></tr></table>', '',
       '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script><form action="/"><input></form>', '',
-      '[bad](javascript:alert(1)) [inside](#/settings) [doi](https://doi.org/10.1/x)', '<p style="position:fixed">styled</p>'].join('\n\n').replace('$$\n\n\\sigma = C\n\n$$', '$$\n\\sigma = C\n$$'));
+      '[bad](javascript:alert(1)) [inside](#/settings) [doi](https://doi.org/10.1/x)', '<p style="position:fixed">styled</p>', '<details>\n<summary>line</summary>', '| MPa |\n| --- |\n| ~455 |', '</details>'].join('\n\n').replace('$$\n\n\\sigma = C\n\n$$', '$$\n\\sigma = C\n$$'));
     const asked = [];
     page.on('request', (r) => { if (!r.url().startsWith(server.url)) asked.push(r.url()); });
     await page.goto('/#/parsing/tensile/preview');
@@ -68,6 +68,8 @@ test.describe('with a workspace', () => {
     await expect(text).toContainText('[image: far]');
     await expect(text.locator('.katex')).toHaveCount(3);
     await expect(text.locator('td .katex')).toHaveCount(1);
+    await expect(text.locator('details summary')).toContainText('Read from inside the figure, not from the text of the paper (line)');
+    await expect(text.getByText('~455')).toBeHidden();   // until it is opened
     await expect(text.locator('script, form, input, [onerror], p[style]')).toHaveCount(0);
     await expect(text.locator('a[href]')).toHaveCount(1);
     expect(await page.evaluate(() => window.hacked)).toBe(undefined);
@@ -77,11 +79,14 @@ test.describe('with a workspace', () => {
   test('a run made here: new parsing, its papers, and a PDF added later', async ({ page, server }) => {
     const ws = path.join(server.root, 'workspace');
     await page.goto('/#/parsing');
-    await expect(page.locator('main')).toContainText('MinerU · basic 4.0.12 is ready on Test GPU.');
+    await expect(page.locator('main')).toContainText('MinerU 4.0.12 is ready on Test GPU.');
     await page.getByRole('button', { name: 'New parsing' }).click();
     const dialog = page.getByRole('dialog', { name: 'New parsing' });
     await expect(dialog.getByLabel('Paper set')).toContainText('tensile · 3 PDFs');
     await expect(dialog.getByLabel('Name of the run')).toHaveValue(/^mineru \d{4}-\d\d-\d\d$/);
+    await expect(dialog.getByLabel('Tier')).toHaveValue('advanced');
+    await dialog.getByLabel('Tier').selectOption('standard');
+    await expect(dialog).toContainText('A language model reads formulas');
     await dialog.getByLabel('Name of the run').fill('a/b');
     await dialog.getByRole('button', { name: 'Parse' }).click();
     await expect(dialog.getByRole('alert')).toContainText('needs a name that a folder can have');
@@ -91,6 +96,7 @@ test.describe('with a workspace', () => {
     const job = page.getByRole('region', { name: 'Parsing in progress' });
     await expect(job).toContainText('Finished · 3 of 3 papers parsed');
     const row = page.getByRole('button', { name: /first run/ });
+    await expect(row).toContainText('MinerU · standard');
     await expect(row).toContainText('Complete');   // the list was read again by itself
     expect(fs.existsSync(path.join(ws, 'parsed', 'tensile', 'first run', '7', 'lines.json'))).toBe(true);
 

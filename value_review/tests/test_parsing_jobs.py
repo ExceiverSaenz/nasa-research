@@ -64,7 +64,8 @@ class Making(Base):
 
     def test_first_workflow(self):   # AC-P09, AC-P10
         self.assertEqual(self.ws.get(JOBS).json(), {'job': None, 'service': {
-            'configured': True, 'ready': True, 'parser': 'mineru', 'variant': 'basic', 'version': '4.0.12', 'device': 'Test GPU'}})
+            'configured': True, 'ready': True, 'parser': 'mineru', 'version': '4.0.12', 'device': 'Test GPU',
+            'tiers': ['flash', 'basic', 'standard', 'advanced']}})
         self.fake.hold.clear()
         job = self.start()
         self.assertEqual((job['running'], job['total'], job['done'], job['paper']), (True, 3, 0, '2'))
@@ -73,7 +74,7 @@ class Making(Base):
         self.assertEqual((job['running'], job['done'], job['failed'], job['problem']), (False, 3, {}, None))
         run = self.ws.get('/api/v1/parsing/tensile/mineru today').json()
         self.assertEqual((run['parser'], run['variant'], run['version'], run['made_here'], run['parsed'], run['unverified']),
-                         ('mineru', 'basic', '4.0.12', True, 3, 0))
+                         ('mineru', 'advanced', '4.0.12', True, 3, 0))
         self.assertEqual([p['state'] for p in run['papers']], ['ok'] * 3)
         here = self.folder / '2'
         self.assertEqual({p.relative_to(here).as_posix() for p in here.rglob('*') if p.is_file()},
@@ -141,6 +142,23 @@ class Making(Base):
         self.finish()
         self.fake.version = '5.0.0'
         self.assertEqual(self.start(409), 'other_version')
+
+    def test_the_tier_of_a_run(self):   # AC-P19, AC-P20
+        self.assertEqual(self.start(name='first')['tier'], 'advanced')   # not said: the most careful one
+        self.finish()
+        self.start(tier='basic', papers=['2'])
+        self.finish()
+        self.assertEqual(self.fake.asked, ['advanced'] * 3 + ['basic'])
+        self.assertEqual(json.loads((self.folder / 'run.json').read_text(encoding='utf-8'))['variant'], 'basic')
+        self.assertEqual(self.start(409, tier='standard'), 'other_tier')
+        self.assertEqual(self.ws.post(JOBS, json={'set': 'tensile', 'name': 'x', 'tier': 'best'}).status_code, 400)
+        self.fake.tiers = ['flash', 'basic']   # the language model is not there
+        self.assertEqual(self.start(409, name='third'), 'tier_not_ready')
+        self.assertFalse((self.folder.parent / 'third').exists())   # no other tier is used instead
+        self.start(papers=['3'])   # a run keeps its tier, whatever is asked for new runs
+        self.finish()
+        self.assertEqual(self.fake.asked[-1], 'basic')
+        self.assertEqual(json.loads((self.folder / '3' / 'manifest.json').read_text(encoding='utf-8'))['variant'], 'basic')
 
     def test_names_in_the_zip_cannot_leave_the_folder(self):   # AC-P16
         files = parsed((self.papers / '2.pdf').read_bytes())

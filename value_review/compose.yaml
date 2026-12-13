@@ -9,7 +9,7 @@
 #                       Parsing writes parsed/ only
 # Parsing with MinerU (ADR-042) is a second container, built and started only when it is asked for:
 #   docker compose -f value_review/compose.yaml -f value_review/compose.gpu.yaml --profile parser up -d --build
-#   (without compose.gpu.yaml it runs on the processor, much more slowly)
+#   (without compose.gpu.yaml it runs on the processor, much more slowly, and only the tiers Flash and Basic)
 #   REVIEW_PARSER_URL   optional: a MinerU service somewhere else, for example on a server with a GPU
 name: value-review
 
@@ -53,6 +53,9 @@ services:
     profiles: [parser]
     build: ./parser_service
     image: value-review-mineru:local
+    environment:
+      # the language model of the tiers Standard and Advanced (compose.gpu.yaml); nobody there: only Flash and Basic
+      MINERU_MODEL_VLM_SERVER_URL: "${REVIEW_MODEL_URL:-http://model:8080}"
     restart: unless-stopped
 
 volumes:

@@ -58,7 +58,8 @@ papers before paying for the whole set, follows the run, and reviews the results
   the parsed paper, then in its blocks, comparing only letters and digits. The evidence gets the box of those lines
   (`lines`) or of the block (`block`). Quotes under 6 letters and digits are not looked for this way.
 - **BR-X14** · A run reads the whole PDFs (the default) or the text of one parsing run of its paper set. With a parsing
-  run the model receives the paper's Markdown, with a mark where each PDF page begins, and no PDF and no figures. A paper
+  run the model receives the paper's Markdown, with a mark where each PDF page begins, and no PDF and no figures. What MinerU
+  reads inside a figure is left out too: with the tier Advanced its numbers are estimates. A paper
   whose state in Parsing is not `ok` (not parsed, no text, out of date) is not tested or extracted, says why, and is
   never read from its PDF instead, so every result of a run comes from the same input. The choice is read only after the
   first launch; changing the paper set returns it to the PDFs; changing it voids the test (BR-X13). Boxes are still
@@ -91,6 +92,7 @@ papers before paying for the whole set, follows the run, and reviews the results
 | AC-X21 | The parsing run was removed, or has no ready paper | Open Setup or launch | Blocked, with the reason |
 | AC-X23 | A run that reads parsed text; a quote that differs from the PDF in signs, spans lines, or is a table row | Extract | The evidence has the box of its lines, or of its block |
 | AC-X24 | A parsing run without `lines.json` | Extract | The lines are computed from the PDF; nothing is written in the run |
+| AC-X25 | A parsing run of the tier Advanced, with descriptions of charts | Extract | The model does not receive them; the rest of the text does not change |
 | AC-X22 | A parsed paper without page marks, and one not parsed | Test them | The first: the model gives page 0 and the page comes from finding the quote in the PDF; the second: 422 |
 
 ## Constraints and references

@@ -4,7 +4,7 @@
 import MarkdownIt from 'markdown-it';
 
 const TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'blockquote', 'ul', 'ol', 'li', 'strong', 'b', 'em', 'i', 's', 'sub', 'sup',
-  'small', 'span', 'code', 'pre', 'a', 'img', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'];
+  'small', 'span', 'code', 'pre', 'a', 'img', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'details', 'summary'];
 const ATTRS = ['href', 'src', 'alt', 'start', 'rowspan', 'colspan', 'data-tex', 'data-display'];
 const INLINE = /\$([^$\n]+)\$/g;
 
@@ -62,6 +62,8 @@ export function toPreview(text, imageUrl, DOMPurify, katex) {
     if (/^https?:\/\//i.test(a.getAttribute('href') || '')) Object.assign(a, { target: '_blank', rel: 'noopener noreferrer' });
     else a.removeAttribute('href');   // "#…" would leave this page of the tool
   }
+  // what MinerU writes of the inside of a figure: with Advanced, a language model's description, whose numbers are estimates
+  for (const at of page.querySelectorAll('summary')) at.textContent = `Read from inside the figure, not from the text of the paper (${at.textContent.trim().replaceAll('_', ' ')}). Its numbers may be estimates: check them on the PDF.`;
   const draw = (tex, displayMode) => {
     const at = doc.createElement('span');
     if (displayMode) at.className = 'pa-math';

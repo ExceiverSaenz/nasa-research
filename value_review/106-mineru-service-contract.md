@@ -6,14 +6,15 @@
 
 ## Operations
 
-- **`GET /health`** → `{parser: "mineru", variant: "basic", version, device, busy}`. `device` is the name of the GPU, or
-  `cpu`.
-- **`POST /parse`**, the body is the PDF → 200 `application/zip` with `markdown.md`, `middle.json` (MinerU 4) and
+- **`GET /health`** → `{parser: "mineru", version, tiers, device, busy}`. `tiers` are those it can run now: `flash` and
+  `basic`, and `standard` and `advanced` when the language model answers. `device` is the name of the GPU, or `cpu`.
+- **`POST /parse?tier=<tier>`**, the body is the PDF → 200 `application/zip` with `markdown.md`, `middle.json` (MinerU 4) and
   `images/*`. One PDF at a time; others wait.
 
 | Condition | Observable |
 |---|---|
-| Not a PDF; larger than 100 MB | 400; 413, `{message}` |
+| Not a PDF, or an unknown tier; larger than 100 MB | 400; 413, `{message}` |
+| The tier needs the language model and it does not answer | 503 `{message}` |
 | MinerU fails, or the GPU has no memory left | 500 `{message}`; the whole error is in the container's log |
 
 It keeps no file. It has **no password**: on another computer, publish it on a private network only.
@@ -21,8 +22,12 @@ It keeps no file. It has **no password**: on another computer, publish it on a p
 ## What is installed
 
 Python 3.11, MinerU 4.0.12 and the versions in `requirements.lock`; the Basic models at one fixed revision, checked by
-sha256 when the image is built and kept in it, so it needs no internet afterwards. Tables run on the processor. Language
-model features are off.
+sha256 when the image is built and kept in it, so it needs no internet afterwards. Tables run on the processor.
+
+The language model is a second container (`parser_service/model/Dockerfile`, only with `compose.gpu.yaml`): MinerU2.5-Pro-2605
+of 1.2B parameters, 8 bits, in the CUDA build of llama.cpp, both fixed by sha256 and kept in the image. The MinerU service
+asks it at `MINERU_MODEL_VLM_SERVER_URL`, which Compose sets from `REVIEW_MODEL_URL`. Any server with the OpenAI chat
+interface, that model and `GET /health` can take its place, for example vLLM on a larger GPU.
 
 ## Measured (2026-12-12, RTX 3050 laptop, 6 GB)
 
@@ -34,8 +39,20 @@ model features are off.
 | sic 1, a scan | 26 | 43 |
 | sic 15 | 71 | 48 |
 
-The most GPU memory seen in use during the last two was 2.4 GB. The text of the three tensile papers is the same, line by line, as
+With Basic. The most GPU memory seen in use during the last two was 2.4 GB. The text of the three tensile papers is the same, line by line, as
 in the Colab run. Not measured: without a GPU, and on a server.
+
+By tier, from the app, tensile 2 and 10 together (19 pages), the same day and computer:
+
+| Tier | Seconds |
+|---|---|
+| Flash | 24 |
+| Basic | 50 |
+| Standard | 51 |
+| Advanced (the first after starting) | 188 |
+
+The scan sic 1 (26 pages) took 275 seconds with Advanced. The most GPU memory seen in use, with both containers, was
+4.4 GB of 6.
 
 ## License
 
