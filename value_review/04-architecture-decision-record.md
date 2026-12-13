@@ -1494,3 +1494,30 @@ already saved, so they are lists and values in Settings.
 
 - What was spent before a price was typed is not counted: only the dollars of each month are kept, not the tokens.
 - A price is one for input and one for output. Discounts for cached text or batches are not taken into account.
+
+## ADR-047 · Normalize works out the calculated fields on read, with the latest formula
+
+**Status** · Accepted (the user asked for it)
+**Date** · 2026-12-12
+**Reference** · BR-N13, AC-N16; closes OQ-N01 and OQ-R01; exception to ADR-030
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| Work them out when Results is read (chosen) | Never out of date with its inputs; nothing to store or validate | Worked out again on every read (milliseconds) |
+| Store them as normalized values | The same screens as the other features | They would need their own "Outdated" and validation, for a value that is only arithmetic |
+| Let the model calculate them | Reads odd values and units | Costs money, and can be wrong without saying so |
+
+### Decision and rationale
+
+The formulas come from the latest saved version of the schema, not from the version the extraction is bound to. A
+calculated field is not read from the papers, so nothing has to be extracted again when the expert adds or corrects one.
+A value that cannot be calculated with certainty is left empty with its reason, because a wrong number in the dataset is
+worse than a missing one.
+
+### Consequences
+
+- Saving a new formula in Schema changes the Results of the extractions made with that schema.
+- A formula has two inputs. A calculated field cannot read another one.
+- The uncertainty of the inputs is not carried over.

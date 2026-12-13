@@ -10,7 +10,7 @@ const ST = {
   outdated: ['Outdated', '#B42318', 'color:#B42318'],
   rejected: ['Rejected', '#B7791F', 'color:#8A94A6;text-decoration:line-through'],
   empty: ['Empty', '#D5DBE5', 'color:#8A94A6'],
-  calc: ['Calculated later', '#D5DBE5', 'color:#8A94A6'],
+  calc: ['Not calculated', '#D5DBE5', 'color:#8A94A6'],
 };
 const SEP = { ',': 'comma', ';': 'semicolon', tab: 'tab' };
 
@@ -59,12 +59,12 @@ export default class ResultsLogic extends DCLogic {
       chips: [['all', `All ${res.rows.length}`], ['pending', `To validate ${counts.pending}`], ['outdated', `Outdated ${counts.outdated}`], ['rejected', `Rejected ${counts.rejected}`]]
         .map(([k, label]) => ({ label, pressed: String(st.filter === k), pick: () => this.setState({ filter: k }),
           look: st.filter === k ? 'border:1px solid #0B3D91;background:#E6EEFB;color:#071B3F;font-weight:600' : 'border:1px solid #C6CEDB;background:#FFFFFF;color:#3B4557' })),
-      cols: res.columns.map((c) => ({ label: c.label + (c.unit ? ` (${c.unit})` : '') + (c.kind === 'kept' ? ' · as reviewed' : '') })),
+      cols: res.columns.map((c) => ({ label: c.label + (c.unit ? ` (${c.unit})` : '') + ({ kept: ' · as reviewed', calc: ' · calculated' }[c.kind] || '') })),
       nCols: Math.max(1, res.columns.length), minW: 300 + 140 * res.columns.length,
       rows: shown.map((r) => ({ paper: r.paper, record: r.record,
-        cells: r.cells.map((c) => { const x = ST[c.status] || ST.empty; return { text: c.value, dot: x[1], look: x[2], title: x[0] }; }) })),
+        cells: r.cells.map((c, i) => { const x = ST[c.status] || ST.empty; return { text: c.value, dot: x[1], look: x[2], title: c.note ? `${x[0]}: ${c.note}` : (c.status === 'ok' && res.columns[i].kind === 'calc' ? 'Calculated' : x[0]) }; }) })),
       noRows: shown.length === 0,
-      legend: [['ok', 'Validated: exported'], ['pending', 'To validate: left out'], ['outdated', 'Outdated: left out'], ['rejected', 'Rejected: left out']].map(([k, label]) => ({ dot: ST[k][1], label })),
+      legend: [['ok', 'Validated: exported'], ['pending', 'To validate: left out'], ['outdated', 'Outdated: left out'], ['rejected', 'Rejected: left out'], ...(res.columns.some((c) => c.kind === 'calc') ? [['calc', 'Not calculated: point at it to see why']] : [])].map(([k, label]) => ({ dot: ST[k][1], label })),
       footNote: `Features kept as is are exported as reviewed. ${cov.reviewed} of ${cov.papers} papers have a submitted version.`,
       download: () => this.download(validated, left),
     };

@@ -70,8 +70,9 @@ test('Normalize: a rule drafted, saved, applied, validated and downloaded', asyn
   await page.getByRole('button', { name: /^Reject/ }).click();
   await page.getByRole('button', { name: 'Wrong conversion' }).click();
   await expect(page.getByText('Rejected: Wrong conversion.')).toBeVisible();
+  await expect(page.getByText('1 of 1 validated')).toBeVisible();   // the list is loaded again: the buttons no longer move
   await page.getByRole('button', { name: /^Accept\b/ }).last().click();
-  await expect(page.getByText('1 of 1 validated')).toBeVisible();
+  await expect.poll(async () => (await server.api('/normalize/default/features/yield_strength/values')).cases[0].values[0].status).toBe('accepted');
 
   // results and the CSV
   await page.getByRole('navigation', { name: 'Normalize steps' }).getByRole('link', { name: 'Results' }).click();
@@ -136,4 +137,21 @@ test('Normalize: Keep as is can tidy spacing and capital letters', async ({ page
   await expect(tidy).toBeChecked();
   const rule = await server.api('/normalize/default/rules/yield_strength');
   expect([rule.decision, rule.tidy]).toEqual(['keep', true]);
+});
+
+test('Normalize: a calculated field added in Schema shows its formula and its values', async ({ page, server }) => {   // AC-N16
+  await setUp(server);
+  const { content } = await server.api('/schemas/tensile-properties/versions/1');
+  const group = content.groups.find((g) => g.fields.some((f) => f.field_id === 'yield_strength'));
+  const ys = group.fields.find((f) => f.field_id === 'yield_strength');
+  group.fields.push({ ...ys, field_id: 'f_total', name: 'Strength sum', type: 'calculated', formula: 'Yield strength + Ultimate tensile strength', inputs: ['yield_strength', 'ultimate_tensile_strength'] });
+  await server.api('/schemas/tensile-properties/versions', send({ content }, 'POST', { 'If-Match': '"1"' }));
+  await page.goto('/#/normalize/default');
+  await page.getByRole('button', { name: /^Strength sum/ }).click();
+  await expect(page.getByText('Yield strength + Ultimate tensile strength', { exact: true })).toBeVisible();
+  await expect(page.getByText('0 records have a calculated value.')).toBeVisible();
+  await expect(page.getByText('1 record without it: Yield strength is not a single number.')).toBeVisible();   // 710 ± 25, kept as reviewed
+  await page.goto('/#/normalize/default/results');
+  await expect(page.getByText('Strength sum · calculated')).toBeVisible();
+  await expect(page.getByTitle('Not calculated: Yield strength is not a single number.')).toBeVisible();
 });

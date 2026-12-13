@@ -1,5 +1,5 @@
 """Normalize on the service: OP-N01 to OP-N11 (92-normalize-interface-contract.md; 90-normalize-specification.md;
-ADR-033 to ADR-035, ADR-045).
+ADR-033 to ADR-035, ADR-045, ADR-047).
 
 An extraction is a Review source (a folder pair or a workspace run). Its input is the latest submitted version of each
 paper (BR-N02), read and never written. Rules, normalized values, validations and the apply's state live in
@@ -19,7 +19,8 @@ from typing import Callable
 from fastapi import Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..domain import normalize as nz
+from ..domain import calculated, normalize as nz
+from ..domain.normalize import NUMBER_FIELDS
 from ..domain.review_schema import fields_of
 from ..domain.schema_rules import same_name
 from ..ingest import features as guide
@@ -250,11 +251,28 @@ def install_normalize(app, ctx: NormalizeContext):
             versions[p] = latest
         return c, nz.reviewed_values(versions), {p: v['n'] for p, v in versions.items() if v}, papers
 
+    def with_calculated(fields, ref):
+        """The fields with the calculated ones of the schema's latest saved version (BR-N13): they are not read from the
+        papers, so an extraction made before one was added or changed gets it too."""
+        latest, _problems = ctx.extraction.schema_store.latest(ref['id'])
+        if latest is None or latest['n'] <= ref['version']:
+            return fields
+        out = [f for f in fields if not f['calculated']]
+        at = 0
+        for f in fields_of(latest['content']):
+            here = next((i for i, x in enumerate(out) if x['field_id'] == f['field_id']), None)
+            if here is not None:
+                at = here + 1
+            elif f['calculated']:
+                out.insert(at, f)
+                at += 1
+        return out
+
     def schema_fields(c, reviewed):
         """(fields, schema_ref, problem): the bound schema version's fields, else the reviewed values' own columns."""
         bound = ctx.binding(c)
         if bound['content'] is not None:
-            return fields_of(bound['content']), bound['ref'], bound['problem']
+            return with_calculated(fields_of(bound['content']), bound['ref']), bound['ref'], bound['problem']
         ids = list(dict.fromkeys(v['feature_id'] for v in reviewed))
         return ([{'field_id': i, 'label': guide.label(i), 'group_id': None, 'group': None, 'type': 'text', 'unit': '', 'allowed': [],
                   'multiple': False, 'description': '', 'family': None, 'calculated': False} for i in ids],
@@ -350,6 +368,24 @@ def install_normalize(app, ctx: NormalizeContext):
                         'apply': runner.state(s['sid'])['status']})
         return {'extractions': out}
 
+    def with_results(sid, fields, views):
+        """Each calculated feature with its formula, its inputs, and how many records have a value (BR-N13)."""
+        if not any(f['type'] == 'calculated' for f in fields):
+            return views
+        label = {f['field_id']: f['label'] for f in fields}
+        columns, rows, *_ = results_of(sid)
+        at = {col['id']: i for i, col in enumerate(columns)}
+        for f, view in zip(fields, views, strict=True):
+            if f['type'] != 'calculated':
+                continue
+            names = [label.get(i, 'a field that this extraction does not have') for i in f['inputs']]
+            op = calculated.operator(f['formula'], names)
+            got = [r['cells'][at[f['field_id']]] for r in rows] if f['field_id'] in at else []
+            view.update({'formula': f'{names[0]} {op} {names[1]}' if op and len(names) == 2 else f['formula'], 'inputs': f['inputs'],
+                         'calculated': {'n': sum(1 for x in got if x['status'] == 'ok'),
+                                        'missing': [{'why': why, 'n': n} for why, n in Counter(x['note'] for x in got if x['note']).most_common()]}})
+        return views
+
     # --- OP-N02 ------------------------------------------------------------------------
     @app.get(f'{API}/{{sid}}/features')
     def features(sid: str):
@@ -359,7 +395,7 @@ def install_normalize(app, ctx: NormalizeContext):
         return {'sid': sid, 'schema_ref': ref, 'schema_problem': problem,
                 'coverage': {'papers': len(papers), 'reviewed': len(current), 'reviewed_papers': sorted(current, key=workspace._order),
                              'values': len(reviewed)},
-                'features': [feature_view(sid, f, reviewed, current, state) for f in fields],
+                'features': with_results(sid, fields, [feature_view(sid, f, reviewed, current, state) for f in fields]),
                 'apply': state, 'keep': ctx.settings_now()['keep_rule_versions']}
 
     # --- OP-N03, OP-N04: rules -----------------------------------------------------------
@@ -676,24 +712,31 @@ def install_normalize(app, ctx: NormalizeContext):
         c, reviewed, current, papers = inputs(sid)
         fields, _ref, _problem = all_features(sid, c, reviewed)
         columns, cells, left = [], {}, {'to_validate': 0, 'outdated': 0, 'rejected': 0, 'not_normalized': 0}
+        found = {}    # what the calculated fields read: {field id: {paper: {record ids: [value]}}}
+
+        def use(v, text, unit, status, kept=False, qualifier=''):
+            found.setdefault(v['feature_id'], {}).setdefault(v['paper'], {}).setdefault(tuple(v['record_ids']), []).append(
+                {'text': text or '', 'unit': unit or '', 'status': status, 'kept': kept, 'qualifier': qualifier})
         rows = {}
         for v in reviewed:
             rows.setdefault((v['paper'], tuple(v['record_ids'])), {'paper': v['paper'], 'record': ', '.join(v['record_labels']) or '—'})
         for f in fields:
             fid = f['field_id']
             mine = [v for v in reviewed if v['feature_id'] == fid]
+            if f['type'] == 'calculated':   # filled below, once its inputs are known
+                columns.append({'id': fid, 'label': f['label'], 'unit': '', 'kind': 'calc'})
+                continue
             if f.get('archived') or not mine:
                 continue
             k, rule, _problems = current_rule(sid, fid)
             r = rule_out(f, rule, k)
-            if f['type'] == 'calculated':
-                columns.append({'id': fid, 'label': f['label'], 'unit': f['unit'], 'kind': 'calc'})
-                continue
             if r['decision'] != 'norm':
                 columns.append({'id': fid, 'label': f['label'], 'unit': '', 'kind': 'kept'})
                 new = nz.tidy(f, mine) if r['tidy'] else {}
                 for v in mine:
-                    cells.setdefault((v['paper'], tuple(v['record_ids']), fid), []).append(('', nz.shown(*new.get(v['id'], (v['value'], v['unit']))), 'ok'))
+                    value, unit = new.get(v['id'], (v['value'], v['unit']))
+                    use(v, value, unit, 'ok', kept=True)
+                    cells.setdefault((v['paper'], tuple(v['record_ids']), fid), []).append(('', nz.shown(value, unit), 'ok'))
                 continue
             names = [o['label'] for o in r['output_fields'] if o['on']] or ['Value']
             columns.append({'id': fid, 'label': f['label'], 'unit': f['unit'], 'kind': 'norm', 'fields': names})
@@ -715,6 +758,16 @@ def install_normalize(app, ctx: NormalizeContext):
                 else:
                     left['to_validate'] += 1
                     cells.setdefault(key, []).append((s, s['display'], 'pending'))
+                part = {x['name']: x['value'] for x in (s or {}).get('fields', [])}
+                use(v, part.get(NUMBER_FIELDS[0]), (s or {}).get('unit'), cells[key][-1][2], qualifier=(part.get(NUMBER_FIELDS[3]) or '').strip())
+        by_id = {f['field_id']: f for f in fields}
+        for f in fields:
+            if f['type'] == 'calculated':
+                gone = {'label': 'One of its fields', 'unit': ''}   # not in the schema version of this extraction
+                sides = [{'field_id': i, 'label': by_id.get(i, gone)['label'], 'unit': by_id.get(i, gone)['unit']} for i in f['inputs']]
+                for (paper, ids), x in calculated.cells(f, sides, found).items():
+                    cells[paper, ids, f['field_id']] = [(x, nz.shown(x['value'], x['unit']), 'ok') if 'value' in x else (x, '—', 'calc')]
+        columns = [col for col in columns if col['kind'] != 'calc' or any(key[2] == col['id'] for key in cells)]
         order = lambda key: (workspace._order(key[0]), key[1])   # noqa: E731
         out_rows = []
         for key in sorted(rows, key=order):
@@ -723,11 +776,12 @@ def install_normalize(app, ctx: NormalizeContext):
             for col in columns:
                 got = cells.get((key[0], key[1], col['id']), [])
                 if not got:
-                    out_cells.append({'value': '—', 'status': 'empty' if col['kind'] != 'calc' else 'calc', 'parts': []})
+                    out_cells.append({'value': '—', 'status': 'empty', 'parts': [], 'note': ''})
                     continue
                 statuses = [g[2] for g in got]
-                status = 'ok' if all(s == 'ok' for s in statuses) else next(s for s in ('outdated', 'pending', 'rejected') if s in statuses)
-                out_cells.append({'value': '; '.join(g[1] for g in got), 'status': status, 'parts': got})
+                status = 'ok' if all(s == 'ok' for s in statuses) else next(s for s in ('outdated', 'pending', 'rejected', 'calc') if s in statuses)
+                out_cells.append({'value': '; '.join(g[1] for g in got), 'status': status, 'parts': got,
+                                  'note': (got[0][0].get('why') or '') if col['kind'] == 'calc' else ''})
             out_rows.append({'paper': row['paper'], 'record': row['record'], 'cells': out_cells})
         return columns, out_rows, left, papers, current
 
@@ -735,7 +789,8 @@ def install_normalize(app, ctx: NormalizeContext):
     def results(sid: str):
         columns, rows, left, papers, current = results_of(sid)
         return {'columns': [{k: v for k, v in col.items()} for col in columns],
-                'rows': [{'paper': r['paper'], 'record': r['record'], 'cells': [{'value': x['value'], 'status': x['status']} for x in r['cells']]}
+                'rows': [{'paper': r['paper'], 'record': r['record'],
+                          'cells': [{'value': x['value'], 'status': x['status'], **({'note': x['note']} if x['note'] else {})} for x in r['cells']]}
                          for r in rows],
                 'left_out': left, 'coverage': {'papers': len(papers), 'reviewed': len(current)}}
 
@@ -747,6 +802,8 @@ def install_normalize(app, ctx: NormalizeContext):
         for col in columns:
             if col['kind'] == 'norm':
                 header += [f'{col["label"]} · {name}' for name in col['fields']] + [f'{col["label"]} · unit']
+            elif col['kind'] == 'calc':
+                header += [col['label'], f'{col["label"]} · unit']
             else:
                 header.append(col['label'] + (f' ({col["unit"]})' if col['unit'] else ''))
         lines = []
@@ -759,7 +816,7 @@ def install_normalize(app, ctx: NormalizeContext):
                         line.append('; '.join(next((fv['value'] or '' for fv in p[0]['fields'] if fv['name'] == name), '') for p in ok))
                     line.append('; '.join((p[0]['unit'] or '') for p in ok))
                 elif col['kind'] == 'calc':
-                    line.append('')
+                    line += [ok[0][0]['value'], ok[0][0]['unit']] if ok else ['', '']
                 else:
                     line.append('; '.join(p[1] for p in ok))
             lines.append([cell(v) for v in line])

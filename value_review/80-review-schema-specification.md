@@ -17,7 +17,7 @@ from the fixed list of the old extraction guide (`ingest/features.py`); Schema a
   field unit, allowed values); values whose field is not in the schema; the fields a value may be moved to or added in;
   three new reasons a value needs a check; warnings on corrections that do not fit their field; `schema_ref` and
   warnings in versions and exports; the Settings values Review uses, restated.
-- **Out of scope** · Computing calculated fields (OQ-R01); choosing another schema for an extraction in Review; unit
+- **Out of scope** · Computing calculated fields (Normalize does it, BR-N13); choosing another schema for an extraction in Review; unit
   conversion and parsing numbers (Normalize); element families as one item (PEND-18).
 
 ## Business rules
@@ -77,6 +77,6 @@ from the fixed list of the old extraction guide (`ingest/features.py`); Schema a
 
 ## Open questions
 
-- OQ-R01 · Calculated fields: should Review show the value its formula gives, or is that Normalize's step? Today they
-  are columns like the others and cannot be targets of a move or an added value.
+- OQ-R01 · Closed: calculated fields get their value in Normalize (BR-N13), not here. In Review they are columns like the
+  others and cannot be targets of a move or an added value.
 - OQ-R02 · Values "not in schema" count as values to review (they must be moved or rejected). Confirm.

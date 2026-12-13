@@ -296,7 +296,7 @@ export default class RulesLogic extends DCLogic {
     const base = { isList: false, isRun: true, runName: st.sid, runSummary: st.loaded ? '' : 'Loading…', hasData: false, emptyRun: false,
       hasToast: !!st.toast, toast: st.toast, closeToast: () => this.setState({ toast: '' }), dlgOpen: false,
       toList: () => { window.location.hash = '#/normalize'; }, goRules: (e) => { if (e && e.preventDefault) e.preventDefault(); },
-      goValidate: () => {}, goResults: () => {}, goReview: () => {}, groups: [], chips: [], sel: { fields: [], vocab: [], examples: [], trial: [], inputs: [] } };
+      goValidate: () => {}, goResults: () => {}, goReview: () => {}, groups: [], chips: [], sel: { fields: [], vocab: [], examples: [], trial: [], inputs: [], calcMissing: [] } };
     if (!d) return base;
     const feats = d.features;
     const byId = Object.fromEntries(feats.map((f) => [f.field_id, f]));
@@ -363,8 +363,14 @@ export default class RulesLogic extends DCLogic {
         remove: () => { this.edit(fid, { examples: rule.examples.filter((y, j) => j !== i) }); this.setState({ toast: 'Example removed. Save the rule to keep the change.' }); } })),
       trial: trial === 'loading' ? [{ raw: 'Normalizing up to 10 values…', out: '', flag: false, note: '' }]
         : (Array.isArray(trial) ? trial.map((t) => ({ raw: t.reviewed, out: t.display || '—', flag: t.flag, note: `${t.case}${t.note ? ` · ${t.note}` : ''}` })) : []),
-      formula: '', keepText: rule.tidy ? 'This feature is exported as reviewed, with one spelling for the values that differ only in spaces or capital letters. Nothing is sent to the model and there is nothing to validate.'
-        : 'This feature is exported exactly as reviewed. There is nothing for the model to do and nothing to validate.', inputs: [],
+      formula: f.formula || '', keepText: rule.tidy ? 'This feature is exported as reviewed, with one spelling for the values that differ only in spaces or capital letters. Nothing is sent to the model and there is nothing to validate.'
+        : 'This feature is exported exactly as reviewed. There is nothing for the model to do and nothing to validate.',
+      inputs: (f.inputs || []).map((id) => {
+        const x = st.data.features.find((y) => y.field_id === id), i = x && statusOf(x);
+        return x ? { label: x.label, status: `${i.text} · ${x.count} values`, dot: i.dot } : { label: 'A field that this extraction does not have', status: 'no values', dot: '#B42318' };
+      }),
+      calcDone: f.calculated ? `${f.calculated.n === 1 ? '1 record has' : `${f.calculated.n} records have`} a calculated value.` : '',
+      calcMissing: ((f.calculated || {}).missing || []).map((m) => ({ text: `${m.n === 1 ? '1 record' : `${m.n} records`} without it: ${m.why}` })),
     };
     // every format found in the reviewed values
     const fmtShown = 6, fmtTotal = f.formats.reduce((a, x) => a + x.n, 0) || 1;
@@ -408,7 +414,7 @@ export default class RulesLogic extends DCLogic {
     const help = {
       norm: 'The model rewrites each reviewed value in the format below. You validate the result.',
       keep: 'Values are exported as reviewed. Nothing is sent to the model.',
-      calc: 'Values come from a formula over other normalized features.',
+      calc: 'Values come from a formula over two other features.',
       none: 'No decision yet. Until there is one, this feature is exported as reviewed.',
     }[dec];
     const vers = st.versions[fid] || [];
