@@ -373,7 +373,7 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
         source_problems = c.library.source_problems(original)
         response.headers['ETag'] = _etag(k)
         out = {'original': original, 'version': k, 'current': state, 'draft': draft,
-               'schema_ref': bound['ref'], 'schema_problem': bound['problem'], 'fields': fields,
+               'schema_ref': bound['ref'], 'schema_problem': bound['problem'], 'input_tier': bound['tier'], 'fields': fields,
                'checks': {oid: {'action': codes} for oid, codes in checks.items()},
                # the columns a value may be moved to or added in (BR-R03); kept for older clients
                'feature_catalog': [{'feature_id': f['field_id'], 'label': f['label']} for f in fields if not f['calculated']],

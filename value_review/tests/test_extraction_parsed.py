@@ -42,6 +42,19 @@ class MarkPages(unittest.TestCase):
         self.assertEqual(mark_pages('The first part of it and the rest of the paragraph', {'pages': pages}),
                          ('<!-- page 1 -->\nThe first part of it <!-- page 3 --> and the rest of the paragraph', 2))
 
+    def test_a_page_that_begins_with_a_figure(self):   # the letters inside a figure are not in the text, its link is
+        def figure(n, caption):
+            return {'type': 'image', 'content': [{'type': 'image_body', 'image_path': f'images/page_{n}_image_0.jpg', 'content': 'sigma\nl\nw'},
+                                                 {'type': 'image_caption', 'content': [{'type': 'text', 'content': caption}]}]}
+        text = ('![](images/page_0_image_0.jpg)\n\nFig. 1. The specimen geometries\n\nSome text of the first page\n\n'
+                '![](images/page_1_image_0.jpg)\n\nFig. 2. True stress and true strain\n\nSome text of the second page')
+        pages = [{'page_idx': n, 'blocks': [figure(n, caption), block('text', words)]} for n, caption, words in (
+            (0, 'Fig. 1. The specimen geometries', 'Some text of the first page'), (1, 'Fig. 2. True stress and true strain', 'Some text of the second page'))]
+        marked, n = mark_pages(text, {'pages': pages})
+        self.assertEqual(n, 2)
+        self.assertTrue(marked.startswith('<!-- page 1 -->\n![](images/page_0'))
+        self.assertIn('first page\n\n<!-- page 2 -->\n![](images/page_1_image_0.jpg)\n\nFig. 2.', marked)
+
     def test_other_forms_leave_the_text_as_it_is(self):
         for layout in ({}, {'pages': None}, {'pages': [None, {'blocks': 3}, {'blocks': [None, {'type': 'text', 'content': 5}]}]}):
             self.assertEqual(mark_pages(TEXT, layout), (TEXT, 0))

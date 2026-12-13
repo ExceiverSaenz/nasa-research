@@ -20,6 +20,7 @@ OP-09 of [03-interface-contract.md](03-interface-contract.md)
   original's checks and the BR-R04 checks.
 - **OP-02 `GET /papers/<p>`** · Adds:
   - `schema_ref` and `schema_problem` (`{code, message}` | null);
+  - `input_tier`: the tier of MinerU whose text the extraction read, from its `run.json`, or null (BR-R10);
   - `fields`: `[{field_id, label, group_id, group, type, unit, allowed, multiple, description, family, calculated, formula, inputs}]`, in
     schema order (the original's own columns, as text fields, when the version cannot be read);
   - `checks`: `{observation_id: {action: [code]}}`, the BR-R04 codes `evidence:quote_not_found`, `field:not_in_schema`,

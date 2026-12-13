@@ -6,6 +6,7 @@ too); ``run.json`` and ``manifest.json`` are optional, and what they would say i
 import hashlib
 import json
 import re
+from bisect import bisect_left
 from functools import lru_cache
 from pathlib import Path
 
@@ -135,9 +136,31 @@ def block_strings(content):
         yield from block_strings(content.get('content'))
 
 
+def _figure_at(text, at, block, done):
+    """Where the link of a figure's image is among the letters and digits ``at``, from the number ``done`` on; or None."""
+    for part in block['content'] if isinstance(block.get('content'), list) else []:
+        image = part.get('image_path') if isinstance(part, dict) else None
+        if isinstance(image, str) and image and done < len(at):
+            place = text.find(f'![]({image})', at[done - 1] + 1 if done else 0, at[min(done + MARK_WINDOW, len(at) - 1)])
+            if place >= 0:
+                return bisect_left(at, place)
+    return None
+
+
+def _beginnings(block):
+    """The texts a block can begin with in the Markdown. The layout has a table as HTML, and the Markdown may have it in
+    another form: then its title, or its cells with no tags, are looked for."""
+    parts = block.get('content')
+    yield ''.join(block_strings(parts))
+    if block.get('type') == 'table' and isinstance(parts, list):
+        title = [p for p in parts if isinstance(p, dict) and p.get('type') == 'table_caption']
+        yield ''.join(block_strings(title))
+        yield re.sub(r'</?(?:table|thead|tbody|tr|td|th)\b[^<>]*>', ' ', ''.join(block_strings([p for p in parts if p not in title])))
+
+
 def mark_pages(text, layout):
     """``text`` with ``<!-- page N -->`` where each page of the MinerU 4 ``layout`` begins, and how many were placed.
-    A page begins at its first block found in the text, in order; a page with none (only figures) gets no mark. Nothing
+    A page begins at its first block found in the text, in order (a figure, by the link of its image); a page with none (only figures) gets no mark. Nothing
     else of the text changes."""
     squashed, at = _squash(text)
     marks, done = [], 0
@@ -148,10 +171,17 @@ def mark_pages(text, layout):
         for block in blocks if isinstance(blocks, list) else []:
             if not isinstance(block, dict) or block.get('type') in FURNITURE:
                 continue
-            key = _squash(''.join(block_strings(block.get('content'))))[0][:60]
-            if len(key) < 12:   # too short to be sure of the place
+            figure = _figure_at(text, at, block, done)   # its letters are often not in the text, so its link is looked for
+            if figure is not None:
+                first, done = figure if first is None else first, figure + 1
                 continue
-            hit = squashed.find(key, done, done + MARK_WINDOW)
+            hit = -1
+            for words in _beginnings(block):
+                key = _squash(words)[0][:60]
+                if len(key) >= 12:   # a shorter one is not sure of the place
+                    hit = squashed.find(key, done, done + MARK_WINDOW)
+                if hit >= 0:
+                    break
             if hit >= 0:
                 first = hit if first is None else first
                 done = hit + len(key)
@@ -180,6 +210,11 @@ def find_run(root, set_name, run_name):
         if group.name == set_name:
             return next((folder for folder in _folders(group) if folder.name == run_name), None)
     return None
+
+
+def tier_of(folder):
+    """The tier that made a parsing run, as its ``run.json`` says, or None."""
+    return _text(_object(Path(folder) / 'run.json').get('variant'))
 
 
 def paper_states(root, set_name, folder):

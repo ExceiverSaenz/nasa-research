@@ -173,7 +173,7 @@ class Places:
             blocks = contents.get(page['page'], [])
             self.pages[page['page']] = [
                 (entry['bbox'], [(line['bbox'], squash(line['text'])) for line in entry['lines']],
-                 squash(re.sub(r'<[^>]*>', ' ', ''.join(strings(blocks[entry['index']][0].get('content'))))) if entry['index'] < len(blocks) else '')
+                 squash(re.sub(r'</?[A-Za-z][^<>]*>', ' ', ''.join(strings(blocks[entry['index']][0].get('content'))))) if entry['index'] < len(blocks) else '')
                 for entry in page['blocks']]
 
     def find(self, page_no, text):

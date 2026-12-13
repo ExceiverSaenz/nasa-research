@@ -63,7 +63,8 @@ opens each run in Review, beside the folder pairs used before.
   The files are kept as MinerU writes them; another parser has to be brought to this same form. A paper whose PDF no
   longer matches the sha256 in its manifest is shown as out of date, never parsed again on its own.
 - **BR-W11** · An extraction's `run.json` says what the model read: `"input": "pdf"` (today's behaviour) or
-  `"input": "parsed/<parse-run>"`. A run without the field read the PDF.
+  `"input": "parsed/<parse-run>"`. A run without the field read the PDF. `"input_tier"` is the
+  tier that made that parsing run, when its `run.json` says it; it is kept because the parsing run can be deleted.
 
 ## Acceptance criteria
 

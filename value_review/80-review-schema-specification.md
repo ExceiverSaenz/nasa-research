@@ -52,6 +52,9 @@ from the fixed list of the old extraction guide (`ingest/features.py`); Schema a
 - **BR-R09** · When the bound schema version cannot be read (deleted, or its file damaged), the paper still opens: the
   columns are the original's own, a warning says which version is missing, only the evidence check applies, and the
   versions written meanwhile have `schema_ref` null.
+- **BR-R10** · When the extraction read text parsed with Flash, Review says so on each of its papers and asks to compare
+  each value with the page. The notice changes no value, check, count or status, and the paper can be submitted. It
+  stays when the parsing run is deleted. Other tiers, the PDF, and runs that do not know their tier have no notice.
 
 ## Acceptance criteria
 
@@ -67,6 +70,7 @@ from the fixed list of the old extraction guide (`ingest/features.py`); Schema a
 | AC-R08 | A submitted version | Export CSV and JSON | The CSV uses v2's names; the JSON has `schema_ref`; separator and encoding from Settings |
 | AC-R09 | Schema "Tensile properties" deleted | Open a paper | Opens with a warning; the original's columns; Submit works and writes `schema_ref` null |
 | AC-R10 | The 14-paper LLM run | Load Papers | The checks cost about 60 ms for the whole run; no cache is needed |
+| AC-R11 | An extraction that read a Flash run, and one that read the PDFs | Open a paper of each | Only the first has the notice; both can be submitted |
 
 ## Constraints and references
 

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api.js';
 import { RUNS_HASH, papersHash, reviewHash } from '../lib/routes.js';
 import { reviewData } from '../data/review.js';
+import { flashNotice } from '../lib/parsing.js';
 import { autosaveText } from '../lib/prefs.js';
 import { loadSettings } from './useProfile.js';
 import { savePill, uiOf, viewFromUi } from '../lib/draft.js';
@@ -489,6 +490,7 @@ export default function Review({ paperId, sourceId = null, guard }) {
         ? 'The files of this paper are not in the folders set in Settings. It is read-only until they are found again.'
         : 'The source files of this paper changed since they were loaded. It is read-only until it is loaded again.'}</div>}
       {load.data.schema_problem && <div className="banner warn" role="status">{load.data.schema_problem.message}</div>}
+      {flashNotice(load.data.input_tier) && <div className="banner warn" role="status">{flashNotice(load.data.input_tier)}</div>}
       {doc.completion.status && doc.completion.status !== 'complete' && (
         <div className="banner warn" role="status">The model's run on this paper is {doc.completion.status}
           {doc.completion.pages_unreviewed.length ? `: pages ${doc.completion.pages_unreviewed.join(', ')} were not reviewed by the model.` : '.'}</div>

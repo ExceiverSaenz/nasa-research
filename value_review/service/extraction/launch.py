@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...storage import StorageError, atomic_write_bytes
 from .. import sources as pairs
-from .. import workspace
+from .. import parsing, workspace
 from ..errors import ApiError
 from ..workspace import RESULTS
 from . import models, results, work
@@ -281,10 +281,13 @@ class Launcher:
 
     def manifest(self, run):
         _content, meta = self.ctx.schema_version(run['schema_ref']['id'], run['schema_ref']['version'])
+        folder = work.parsed_folder(self.ctx, run)
+        tier = parsing.tier_of(folder) if folder else None   # kept here: the parsing run can be deleted later (BR-R10)
         return {'schema': 'value-review-run-manifest/1', 'run_id': run['id'], 'name': run['name'], 'set': run['set'],
                 'schema_ref': run['schema_ref'], 'schema_name': meta['name'] if meta else None,
                 'prompt_version': run['prompt_version'], 'system_prompt_version': run['system_prompt_version'],
-                'model': run['model'], 'input': run.get('input') or work.PDF, 'launched_at': run['launched_at'], 'finished_at': None, 'papers': {}}
+                'model': run['model'], 'input': run.get('input') or work.PDF, **({'input_tier': tier} if tier else {}),
+                'launched_at': run['launched_at'], 'finished_at': None, 'papers': {}}
 
     def done_worker(self, run, job):
         """The last worker of a run to stop settles its status: complete, paused or cancelled."""

@@ -88,7 +88,7 @@ default (Settings can change it):
 | Advanced | The language model also reads the layout, and describes images and charts. The slowest |
 | Standard | The language model reads formulas, scans and the tables that the PDF's text does not give |
 | Basic | Small models only |
-| Flash | The PDF's text as it is, for a quick look |
+| Flash | The PDF's text as it is, for a quick look. The pages of a scan are read from their picture. Review says when a paper was read with it |
 
 Without a GPU, leave out `-f value_review/compose.gpu.yaml`: only Basic and Flash can run, more slowly. The services have
 no port on your computer and the PDFs stay in them only while they are parsed.
