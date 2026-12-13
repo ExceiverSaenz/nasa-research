@@ -160,6 +160,49 @@ class Making(Base):
         self.assertEqual(self.fake.asked[-1], 'basic')
         self.assertEqual(json.loads((self.folder / '3' / 'manifest.json').read_text(encoding='utf-8'))['variant'], 'basic')
 
+    def test_only_the_papers_chosen(self):   # AC-P21
+        self.assertEqual(self.ws.get('/api/v1/parsing-sets/tensile').json()['papers'], [{'paper': n, 'title': None} for n in ('2', '3', '10')])
+        self.assertEqual(self.ws.get('/api/v1/parsing-sets/other').status_code, 404)
+        self.assertEqual(self.ws.post(JOBS, json={'set': 'tensile', 'name': 'x', 'papers': []}).status_code, 400)
+        self.assertEqual(self.start(papers=['10', '2'])['total'], 2)
+        self.assertEqual(self.finish()['done'], 2)
+        papers = self.ws.get('/api/v1/parsing/tensile/mineru today').json()['papers']
+        self.assertEqual({p['paper']: p['state'] for p in papers}, {'2': 'ok', '3': 'missing', '10': 'ok'})
+        self.assertEqual([p['title'] for p in self.ws.get('/api/v1/parsing-sets/tensile').json()['papers']], ['A parsed paper', None, 'A parsed paper'])
+
+    def test_deleting_a_run(self):   # AC-P22, AC-P23
+        def delete(name='mineru today', status=204):
+            r = self.ws.delete(f'/api/v1/parsing/tensile/{name}')
+            self.assertEqual(r.status_code, status, r.text)
+            return None if status == 204 else r.json()['error']['code']
+        self.assertEqual(delete(status=404), 'parsing_not_found')
+        self.fake.hold.clear()
+        self.start(papers=['2'])
+        self.assertEqual(delete(status=409), 'parsing_running')
+        self.wait()
+        text = (self.folder / '2' / 'markdown.md').read_bytes()
+        pdfs = {p.name: p.read_bytes() for p in self.papers.iterdir()}
+        with mock.patch.object(self.ws.app.state.extraction, 'reading', return_value=['first try']):
+            self.assertEqual(delete(status=409), 'parsing_in_use')
+        for _ in range(2):   # twice with the same name: both are kept
+            delete()
+            self.assertFalse(self.folder.exists())
+            self.assertEqual(self.ws.get('/api/v1/parsing').json()['runs'], [])
+            self.assertIsNone(self.ws.get(JOBS).json()['job'])
+            self.start(papers=['2'])
+            self.finish()
+        kept = sorted((self.root / 'parsed' / '.deleted' / 'tensile').iterdir())
+        self.assertEqual([(k / '2' / 'markdown.md').read_bytes() for k in kept], [text, text])
+        self.assertEqual({p.name: p.read_bytes() for p in self.papers.iterdir()}, pdfs)
+        self.assertEqual(delete('.deleted', 404), 'parsing_not_found')
+
+    def test_the_name_of_a_deleted_run_that_an_extraction_read(self):   # AC-P23
+        made = self.root / 'results' / 'tensile' / 'one'
+        made.mkdir(parents=True)
+        (made / 'run.json').write_text('{"input": "parsed/mineru today"}', encoding='utf-8')
+        self.assertEqual(self.start(409), 'name_taken')
+        self.assertFalse(self.folder.exists())
+
     def test_names_in_the_zip_cannot_leave_the_folder(self):   # AC-P16
         files = parsed((self.papers / '2.pdf').read_bytes())
         bad = {'../evil.txt': b'x', '/evil.txt': b'x', 'images/../../evil.txt': b'x', 'images/a/b.jpg': b'x', 'C:/evil.txt': b'x', 'manifest.json': b'{}'}

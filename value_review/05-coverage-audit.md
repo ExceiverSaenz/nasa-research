@@ -392,6 +392,8 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-P17 images | `test_the_images_of_the_text`; e2e parsing | Covered |
 | AC-X25 figures left out | `test_what_a_model_says_of_a_figure_is_not_text_for_extraction` | Covered |
 | AC-P19, AC-P20 tier | `test_the_tier_of_a_run`; `parsing.test.js`; e2e parsing | Covered |
+| AC-P21 chosen papers | `test_only_the_papers_chosen`; e2e parsing | Covered |
+| AC-P22, AC-P23 delete a run | `test_deleting_a_run`, `test_the_name_of_a_deleted_run_that_an_extraction_read`, `test_a_parsing_run_being_read_is_not_deleted`; e2e parsing | Covered |
 | AC-P18 preview and raw text | `markdown.test.js`; e2e parsing | Covered |
 
 ## Extraction reading a parsing run (70-extraction-specification.md, BR-X14)

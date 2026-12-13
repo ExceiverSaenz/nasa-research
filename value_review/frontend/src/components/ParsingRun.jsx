@@ -4,7 +4,7 @@ import { STATE, dateOf, noteOf, parserOf, pathOf, sizeOf } from '../lib/parsing.
 import { parsingHash } from '../lib/routes.js';
 import AppHeader from './AppHeader.jsx';
 import ParsedText from './ParsedText.jsx';
-import { ParsingJobStrip, useParsingJob } from './ParsingJob.jsx';
+import { DeleteParsingDialog, ParsingJobStrip, PendingDialog, useParsingJob } from './ParsingJob.jsx';
 
 const COLS = '52px minmax(160px, 1fr) 52px 56px 60px 120px';
 const num = (n) => (n === null || n === undefined ? '—' : n);
@@ -16,16 +16,13 @@ export default function ParsingRun({ set, name }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
   const [sel, setSel] = useState(null);
+  const [dialog, setDialog] = useState(null);   // 'pending' or 'delete'
   const [raw, setRaw] = useState(false);   // the text as it is in the file; kept when another paper is picked
 
   const reload = () => api.parsingRun(set, name).then(setRun).catch((e) => setError(e.message));
   const { state: at, look } = useParsingJob(reload);
   const job = at && at.job && at.job.set === set && at.job.name === name ? at.job : null;
   const busy = Boolean(at && at.job && at.job.running);
-  const parseMissing = () => {
-    setError('');
-    api.startParsing({ set, name }).then(look).catch((e) => setError(e.message));
-  };
 
   useEffect(() => {
     document.title = `${name} · Parsing · Tensile Data Review`;
@@ -36,7 +33,7 @@ export default function ParsingRun({ set, name }) {
     }).catch((e) => setError(e.message));
   }, [set, name]);
 
-  const filters = run ? [['all', 'All', run.papers.length], ['stale', 'Out of date', run.stale], ['missing', 'Not parsed', run.missing],
+  const filters = run ? [['all', 'All', run.papers.length], ['stale', 'Out of date', run.stale], ['missing', 'Pending', run.missing],
     ['incomplete', 'No text file', run.incomplete], ['no_pdf', 'No PDF', run.no_pdf]].filter(([k, , n]) => n || ['all', 'stale', 'missing'].includes(k)) : [];
   const shown = run ? run.papers.filter((p) => filter === 'all' || p.state === filter) : [];
   const cur = run && run.papers.find((p) => p.paper === sel);
@@ -47,7 +44,10 @@ export default function ParsingRun({ set, name }) {
       <main className="c-page">
         <div className="c-head">
           <nav aria-label="Breadcrumb" className="c-crumbs"><a href={parsingHash()}>Parsing</a><span aria-hidden="true">›</span><span aria-current="page">{name}</span></nav>
-          <h1 className="c-h1">{name}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px 16px', flexWrap: 'wrap' }}>
+            <h1 className="c-h1" style={{ flex: '1 1 260px', overflowWrap: 'anywhere' }}>{name}</h1>
+            {run && <button type="button" className="c-btn danger" disabled={Boolean(job && job.running)} onClick={() => setDialog('delete')}>Delete run</button>}
+          </div>
           {run && <p className="c-lead wide">{parserOf(run)} · {run.version || 'unknown version'} · paper set {run.set}{run.created_at ? ` · ${dateOf(run)}` : ''} · <span className="c-mono">{pathOf(run)}</span></p>}
         </div>
         {error && <div className="c-error" role="alert">{error}</div>}
@@ -56,13 +56,13 @@ export default function ParsingRun({ set, name }) {
           {run.problem && <div className="c-error" role="alert">{run.problem}</div>}
           {job && <ParsingJobStrip job={job} look={look} linked={false} />}
           {run.made_here && run.missing > 0 && !(job && job.running) && <div className="pa-strip">
-            <span className="c-muted" style={{ flex: '1 1 260px' }}>{run.missing} {run.missing === 1 ? 'PDF is' : 'PDFs are'} not in this run.</span>
-            <button type="button" className="c-btn primary" disabled={!at || !at.service.ready || busy} onClick={parseMissing}>Parse {run.missing === 1 ? 'it' : 'them'}</button>
+            <span className="c-muted" style={{ flex: '1 1 260px' }}>{run.missing} {run.missing === 1 ? 'paper is' : 'papers are'} pending.</span>
+            <button type="button" className="c-btn primary" disabled={!at || !at.service.ready || busy} onClick={() => setDialog('pending')}>Choose papers to parse</button>
           </div>}
           <div className="c-tiles">
             {[['Parsed', run.parsed, `of ${run.pdfs} PDFs in the set`],
               ['Out of date', run.stale, run.unverified ? `${run.unverified} cannot be checked: no manifest.json` : 'The PDF changed after parsing'],
-              ['Not parsed', run.missing, 'PDFs with no folder in this run'],
+              ['Pending', run.missing, 'PDFs not parsed in this run'],
               ['Used by', run.used_by.length, run.used_by.join(', ') || 'No extraction reads it yet']].map(([k, v, n]) => (
               <div key={k} className="c-tile"><span className="k">{k}</span><span className="v">{v}</span><span className="n">{n}</span></div>
             ))}
@@ -91,6 +91,8 @@ export default function ParsingRun({ set, name }) {
             {cur && <PaperPanel key={`${cur.paper} ${cur.state}`} run={run} paper={cur} raw={raw} onRaw={setRaw} />}
           </div>
           <p className="c-note">A paper in a run is never parsed again, so what an extraction read stays as it was. To parse a changed PDF, make a new run.</p>
+          {dialog === 'pending' && <PendingDialog run={run} onClose={() => setDialog(null)} onStarted={() => { setDialog(null); look(); }} />}
+          {dialog === 'delete' && <DeleteParsingDialog run={run} onClose={() => setDialog(null)} onDeleted={() => { window.location.hash = parsingHash(); }} />}
         </>}
       </main>
     </div>

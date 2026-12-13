@@ -16,6 +16,7 @@ from .errors import ApiError
 from .workspace import PAPERS, RESULTS, _folders, _order, _pdfs
 
 PARSED = 'parsed'
+DELETED = '.deleted'   # parsed/.deleted/<set>/: the runs deleted from the page; a name with a dot is never listed
 MADE_BY = 'tensile-data-review'   # run.json of a run the tool made: only those take more papers (BR-P08)
 MAX_MARKDOWN = 400_000   # characters sent to the page; a longer text is cut and says so
 PICTURES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif'}   # no SVG: it can hold scripts
@@ -222,6 +223,17 @@ def _used_by(root, set_name, run_name):
     """The extractions whose ``run.json`` says they read this run (BR-W11)."""
     wanted = f'{PARSED}/{run_name}'
     return [f.name for f in _folders(root / RESULTS / set_name) if _object(f / 'run.json').get('input') == wanted]
+
+
+def set_papers(root, set_name):
+    """``[{paper, title}]`` of the numbered PDFs of a set. The title is the one that a parsing run found, if any did."""
+    groups = [g for g in _folders(Path(root) / PARSED) if g.name == set_name]
+    runs = [f for g in groups for f in _folders(g)]
+    out = []
+    for n in sorted((p for p in _pdfs(Path(root) / PAPERS / set_name) if p.isdigit()), key=_order):
+        texts = (_markdown(f / n) for f in runs)
+        out.append({'paper': n, 'title': next((t for t in (_title(p) for p in texts if p) if t), None)})
+    return out
 
 
 def _look(root, set_name, folder):

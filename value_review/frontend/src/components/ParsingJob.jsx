@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
-import { TIERS, firstTier, jobText, newRunName, parserOf, serviceText } from '../lib/parsing.js';
+import { TIERS, deleteText, firstTier, jobText, newRunName, parserOf, serviceText } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import { Dialog } from './Dialogs.jsx';
 
@@ -52,13 +52,77 @@ export function ParsingJobStrip({ job, look, linked = true }) {
   );
 }
 
-// "New parsing": which set and under which name. The run is a new folder of the workspace.
+// The papers to parse, none chosen at first: each can take minutes (BR-P19). `chosen` is a Set of paper numbers.
+function PaperPicker({ papers, chosen, onChange }) {
+  const toggle = (paper) => { const next = new Set(chosen); if (!next.delete(paper)) next.add(paper); onChange(next); };
+  return (
+    <fieldset className="pa-pick">
+      <legend>Papers to parse</legend>
+      <div className="pa-pick-bar">
+        <span role="status" style={{ flex: '1 1 0' }}>{chosen.size} of {papers.length} chosen</span>
+        <button type="button" className="c-btn link" disabled={chosen.size === papers.length} onClick={() => onChange(new Set(papers.map((p) => p.paper)))}>Choose all</button>
+        <button type="button" className="c-btn link" disabled={!chosen.size} onClick={() => onChange(new Set())}>Clear</button>
+      </div>
+      <div className="pa-pick-list">
+        {papers.map((p) => (
+          <label key={p.paper}>
+            <input type="checkbox" checked={chosen.has(p.paper)} onChange={() => toggle(p.paper)} />
+            <span className="c-mono">{p.paper}.pdf</span><span className="c-ell c-muted" title={p.title || undefined}>{p.title || ''}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const parseLabel = (busy, n) => (busy ? 'Starting…' : n ? `Parse ${n} ${n === 1 ? 'paper' : 'papers'}` : 'Parse');
+const NONE = 'Choose at least one paper.';
+
+// The pending papers of a run made here: which of them to parse now, with the tier of the run.
+export function PendingDialog({ run, onClose, onStarted }) {
+  const pending = run.papers.filter((p) => p.state === 'missing' && /^\d+$/.test(p.paper));
+  const [chosen, setChosen] = useState(new Set(pending.length === 1 ? [pending[0].paper] : []));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const start = () => {
+    if (busy) return;
+    if (!chosen.size) { setError(NONE); return; }
+    setBusy(true);
+    api.startParsing({ set: run.set, name: run.name, papers: [...chosen] }).then(onStarted).catch((e) => { setError(e.message); setBusy(false); });
+  };
+  return (
+    <Dialog id="pp-t" title="Parse pending papers" okLabel={parseLabel(busy, chosen.size)} error={error} onCancel={onClose} onOk={start}
+      intro={`They are added to ${run.name} with ${parserOf(run)}. The papers already parsed do not change.`}>
+      <PaperPicker papers={pending} chosen={chosen} onChange={(next) => { setChosen(next); setError(''); }} />
+    </Dialog>
+  );
+}
+
+// Asks before deleting a run, and deletes it.
+export function DeleteParsingDialog({ run, onClose, onDeleted }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    if (busy) return;
+    setBusy(true);
+    api.deleteParsing(run.set, run.name).then(onDeleted).catch((e) => { setError(e.message); setBusy(false); });
+  };
+  return (
+    <Dialog id="pd-t" title={`Delete “${run.name}”?`} okLabel={busy ? 'Deleting…' : 'Delete run'} danger error={error} onCancel={onClose} onOk={go}>
+      {deleteText(run).map((line) => <span key={line} style={{ overflowWrap: 'anywhere' }}>{line}</span>)}
+    </Dialog>
+  );
+}
+
+// "New parsing": which papers of a set, and under which name. The run is a new folder of the workspace.
 export function NewParsingDialog({ runs, service, onClose, onStarted }) {
   const [sets, setSets] = useState(null);
   const [set, setSet] = useState('');
   const [name, setName] = useState('');
   const [picked, setPicked] = useState(null);
   const tier = picked || firstTier(service);   // the default follows what can run, until the expert picks one
+  const [papers, setPapers] = useState(null);
+  const [chosen, setChosen] = useState(new Set());
   const [typed, setTyped] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,19 +135,29 @@ export function NewParsingDialog({ runs, service, onClose, onStarted }) {
       if (found.length) pick(found[0].name);
     }).catch((e) => setError(e.message));
   }, []);
+  useEffect(() => {
+    let on = true;   // the answer of a set no longer chosen is dropped
+    setPapers(null);
+    setChosen(new Set());
+    if (set) api.setPapers(set).then((found) => on && setPapers(found)).catch((e) => on && setError(e.message));
+    return () => { on = false; };
+  }, [set]);
   const start = () => {
-    if (busy || !set) return;
+    if (busy || !set || !papers) return;
+    if (!chosen.size) { setError(NONE); return; }
     setBusy(true);
-    api.startParsing({ set, name, tier }).then(onStarted).catch((e) => { setError(e.message); setBusy(false); });
+    api.startParsing({ set, name, tier, papers: [...chosen] }).then(onStarted).catch((e) => { setError(e.message); setBusy(false); });
   };
   const cur = (sets || []).find((s) => s.name === set);
   return (
-    <Dialog id="np-t" title="New parsing" okLabel={busy ? 'Starting…' : 'Parse'} error={error} onCancel={onClose} onOk={start}
-      intro={`${parserOf(service)} reads every PDF of the set and saves its text, tables, figures and the box of each line. The PDFs are not changed.`}>
+    <Dialog id="np-t" title="New parsing" okLabel={parseLabel(busy, chosen.size)} error={error} onCancel={onClose} onOk={start}
+      intro={`${parserOf(service)} reads the PDFs you choose and saves their text, tables, figures and the box of each line. The others stay pending, and you can parse them later. The PDFs are not changed.`}>
       <label className="c-dlabel">Paper set<select className="c-din" value={set} onChange={(e) => pick(e.target.value)} autoFocus>
         {(sets || []).map((s) => <option key={s.name} value={s.name}>{s.name} · {s.pdfs} {s.pdfs === 1 ? 'PDF' : 'PDFs'}</option>)}
       </select></label>
       {sets && sets.length === 0 && <span className="c-muted">No paper set has PDFs. Upload them in Papers first.</span>}
+      {papers && papers.length > 0 && <PaperPicker papers={papers} chosen={chosen} onChange={(next) => { setChosen(next); setError(''); }} />}
+      {set && !papers && !error && <span className="c-muted">Looking at the papers…</span>}
       <label className="c-dlabel">Tier<select className="c-din" value={tier} aria-describedby="np-tier" onChange={(e) => { setPicked(e.target.value); setError(''); }}>
         {TIERS.map(([id, label]) => <option key={id} value={id} disabled={!service.tiers.includes(id)}>{label}{service.tiers.includes(id) ? '' : ' · not available now'}</option>)}
       </select></label>

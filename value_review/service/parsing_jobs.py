@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+from fastapi import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..storage import StorageError, atomic_write_bytes
@@ -141,13 +142,13 @@ class ParseIn(BaseModel):
     set_name: str = Field(alias='set')
     name: str
     tier: Literal[TIERS] | None = None   # None: the run's own, or DEFAULT_TIER for a new run
-    papers: list[str] | None = Field(default=None, max_length=5000)   # None: every PDF of the set not in the run
+    papers: list[str] | None = Field(default=None, min_length=1, max_length=5000)   # None: every PDF of the set not in the run
 
 
 class Jobs:
     """One job at a time, because MinerU parses one paper at a time. Its progress is kept in memory only."""
-    def __init__(self, config, clock, service):
-        self.config, self.clock, self.service = config, clock, service
+    def __init__(self, config, clock, service, reading):
+        self.config, self.clock, self.service, self.reading = config, clock, service, reading
         self.lock = threading.Lock()
         self.job, self.thread = None, None
 
@@ -185,6 +186,8 @@ class Jobs:
                 raise ApiError(409, 'other_tier', f'This run was made with the tier {tier}. Make a new run for {body.tier}.')
             if tier not in parser['tiers']:
                 raise ApiError(409, 'tier_not_ready', f'The MinerU service cannot run the tier {tier} now: the language model it needs is not answering.')
+            if not taken and parsing._used_by(root, set_name, name):   # the extraction would seem to have read the new run
+                raise ApiError(409, 'name_taken', 'An extraction read a run with this name that is no longer here. Choose another name.')
             parser = {**parser, 'variant': tier}
             pdfs = _pdfs(root / PAPERS / set_name)
             wanted = pdfs if body.papers is None else set(body.papers)
@@ -209,6 +212,31 @@ class Jobs:
             if self.job and self.job['running']:
                 self.job['stopping'] = True
         return self.view()
+
+    def delete(self, set_name, name):
+        """Moves a run to ``parsed/.deleted/<set>/`` (BR-P18). ``reading`` tells which extractions are reading it now."""
+        root = self.config.workspace
+        with self.lock:
+            folder = parsing.find_run(root, set_name, name) if root is not None else None
+            if folder is None:
+                raise ApiError(404, 'parsing_not_found', 'This parsing run is not in the workspace.')
+            mine = self.job is not None and (self.job['set'], self.job['name']) == (set_name, name)
+            if mine and self.job['running']:
+                raise ApiError(409, 'parsing_running', 'This run is being parsed. Stop it before deleting it.')
+            reading = self.reading(set_name, name)
+            if reading:
+                raise ApiError(409, 'parsing_in_use', f'{", ".join(reading)} is extracting from this run. Wait for it, or cancel it, before deleting.')
+            bin_folder = Path(root) / parsing.PARSED / parsing.DELETED / set_name
+            stamp = self.clock().replace(':', '').replace('-', '')
+            try:
+                bin_folder.mkdir(parents=True, exist_ok=True)
+                taken = {p.name for p in bin_folder.iterdir()}
+                target = next(t for t in (f'{name} {stamp}{f" ({i})" if i else ""}' for i in range(len(taken) + 1)) if t not in taken)
+                folder.rename(bin_folder / target)
+            except OSError as error:
+                raise ApiError(500, 'storage_error', f'Could not delete the run: {error.strerror or type(error).__name__}. Close its files if they are open.') from None
+            if mine:
+                self.job = None
 
     def _work(self, folder, queue, parser):
         problem = None
@@ -238,9 +266,10 @@ class Jobs:
             self._update(running=False, paper=None, ended_at=self.clock(), problem=problem)
 
 
-def install_parsing_jobs(app, config, clock):
-    """GET /parsing-jobs, POST /parsing-jobs and POST /parsing-jobs/stop."""
-    jobs = Jobs(config, clock, Service(os.environ.get('VALUE_REVIEW_PARSER_URL')))
+def install_parsing_jobs(app, config, clock, reading):
+    """GET /parsing-jobs, POST /parsing-jobs, POST /parsing-jobs/stop, GET /parsing-sets/{set} and DELETE /parsing/{set}/{run}.
+    ``reading(set, run)``: the names of the extractions that are reading a parsing run now."""
+    jobs = Jobs(config, clock, Service(os.environ.get('VALUE_REVIEW_PARSER_URL')), reading)
 
     @app.get('/api/v1/parsing-jobs')
     def get_job():
@@ -253,4 +282,16 @@ def install_parsing_jobs(app, config, clock):
     @app.post('/api/v1/parsing-jobs/stop')
     def stop_job():
         return {'job': jobs.stop()}
+
+    @app.get('/api/v1/parsing-sets/{set_name}')
+    def get_set(set_name: str):
+        root = config.workspace
+        if root is None or not _safe(set_name) or not (Path(root) / PAPERS / set_name).is_dir():
+            raise ApiError(404, 'set_not_found', 'This paper set is not in the workspace.')
+        return {'set': set_name, 'papers': parsing.set_papers(root, set_name)}
+
+    @app.delete('/api/v1/parsing/{set_name}/{run_name}', status_code=204)
+    def delete_parsing(set_name: str, run_name: str):
+        jobs.delete(set_name, run_name)
+        return Response(status_code=204)
     return jobs

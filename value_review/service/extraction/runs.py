@@ -239,6 +239,11 @@ def install_runs(app, ctx):
                 out.append(run)
         return out
 
+    def reading(set_name, name):
+        """The extractions that are reading this parsing run now: it cannot be deleted under them (BR-P18)."""
+        return [r['name'] for r in all_runs() if r['set'] == set_name and work.parsed_run(r) == name
+                and (r['status'] in ('running', 'paused') or (ctx.launcher and ctx.launcher.busy(r['id'])))]
+
     # --- OP-X02 -----------------------------------------------------------------
     @app.get(f'{API}/sets')
     def list_sets():
@@ -355,6 +360,7 @@ def install_runs(app, ctx):
                 raise ApiError(500, 'storage_error', str(error)) from None
         return Response(status_code=204)
 
+    ctx.reading = reading
     ctx.blocked, ctx.read_run, ctx.schema_version, ctx.view = blocked, read, schema_version, view
     ctx.model_blocked, ctx.default_key = model_blocked, default_key
     install_prompt(app, ctx, API, read, schema_version)
