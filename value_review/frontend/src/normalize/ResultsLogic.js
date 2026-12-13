@@ -3,6 +3,7 @@
 // service with the Settings separator and encoding.
 import { DCLogic } from '../dc/DcBoard.jsx';
 import { api } from '../lib/api.js';
+import { cellStatuses } from './common.js';
 
 const ST = {
   ok: ['Validated', '#17703A', ''],
@@ -36,7 +37,7 @@ export default class ResultsLogic extends DCLogic {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    this.setState({ toast: `Downloaded ${validated} validated values.${left ? ` ${left} values were left out.` : ''}` });
+    this.setState({ toast: `Downloaded ${validated} cells with validated values.${left ? ` ${left} values were left out.` : ''}` });
   }
 
   renderVals() {
@@ -45,24 +46,24 @@ export default class ResultsLogic extends DCLogic {
       goReview: () => { window.location.hash = `#/review/${st.sid}`; }, hasToast: !!st.toast, toast: st.toast, closeToast: () => this.setState({ toast: '' }) };
     if (!res || !d) return { ...nav, runSummary: 'Loading…', hasData: false, emptyRun: false, chips: [], cols: [], rows: [], legend: [], nCols: 1, minW: 600 };
     const cov = d.coverage, ref = d.schema_ref;
-    const counts = { ok: 0, pending: 0, outdated: 0, rejected: 0 };
-    res.rows.forEach((r) => r.cells.forEach((c) => { if (counts[c.status] !== undefined) counts[c.status] += 1; }));
-    const left = res.left_out.to_validate + res.left_out.not_normalized + res.left_out.outdated + res.left_out.rejected;
-    const validated = counts.ok;
-    const shown = res.rows.filter((r) => st.filter === 'all' || r.cells.some((c) => c.status === st.filter));
+    // A value given for several records is in several rows: what is left out is counted by value, as the service does.
+    const { outdated, rejected } = res.left_out, pending = res.left_out.to_validate + res.left_out.not_normalized;
+    const left = pending + outdated + rejected;
+    const validated = res.rows.reduce((n, r) => n + r.cells.filter((c) => cellStatuses(c).includes('ok')).length, 0);
+    const shown = res.rows.filter((r) => st.filter === 'all' || r.cells.some((c) => cellStatuses(c).includes(st.filter)));
     const s = st.settings || { csv_delimiter: ',', csv_encoding: 'utf8bom' };
     return {
       ...nav, hasData: cov.reviewed > 0, emptyRun: cov.reviewed === 0,
       runSummary: `${ref ? `${ref.name || ref.id} v${ref.version}` : 'Schema not available'} · ${cov.reviewed} of ${cov.papers} papers reviewed · ${cov.values} values`,
-      leftOut: `${left} values are left out: ${res.left_out.to_validate + res.left_out.not_normalized} to validate or not normalized, ${res.left_out.outdated} outdated and ${res.left_out.rejected} rejected.`,
+      leftOut: `${left} values are left out: ${pending} to validate or not normalized, ${outdated} outdated and ${rejected} rejected.`,
       csvInfo: `${validated} cells with validated values · CSV with ${SEP[s.csv_delimiter] || 'comma'} separator, ${s.csv_encoding === 'utf8bom' ? 'UTF-8 with BOM' : 'UTF-8'}`,
-      chips: [['all', `All ${res.rows.length}`], ['pending', `To validate ${counts.pending}`], ['outdated', `Outdated ${counts.outdated}`], ['rejected', `Rejected ${counts.rejected}`]]
+      chips: [['all', `All ${res.rows.length}`], ['pending', `To validate ${pending}`], ['outdated', `Outdated ${outdated}`], ['rejected', `Rejected ${rejected}`]]
         .map(([k, label]) => ({ label, pressed: String(st.filter === k), pick: () => this.setState({ filter: k }),
           look: st.filter === k ? 'border:1px solid #0B3D91;background:#E6EEFB;color:#071B3F;font-weight:600' : 'border:1px solid #C6CEDB;background:#FFFFFF;color:#3B4557' })),
       cols: res.columns.map((c) => ({ label: c.label + (c.unit ? ` (${c.unit})` : '') + ({ kept: ' · as reviewed', calc: ' · calculated' }[c.kind] || '') })),
       nCols: Math.max(1, res.columns.length), minW: 300 + 140 * res.columns.length,
       rows: shown.map((r) => ({ paper: r.paper, record: r.record,
-        cells: r.cells.map((c, i) => { const x = ST[c.status] || ST.empty; return { text: c.value, dot: x[1], look: x[2], title: c.note ? `${x[0]}: ${c.note}` : (c.status === 'ok' && res.columns[i].kind === 'calc' ? 'Calculated' : x[0]) }; }) })),
+        cells: r.cells.map((c, i) => { const x = ST[c.status] || ST.empty; return { text: c.value, dot: x[1], look: x[2], title: c.note ? `${x[0]}: ${c.note}` : (c.status === 'ok' && res.columns[i].kind === 'calc' ? 'Calculated' : cellStatuses(c).map((s) => ST[s][0]).join(', ')) }; }) })),
       noRows: shown.length === 0,
       legend: [['ok', 'Validated: exported'], ['pending', 'To validate: left out'], ['outdated', 'Outdated: left out'], ['rejected', 'Rejected: left out'], ...(res.columns.some((c) => c.kind === 'calc') ? [['calc', 'Not calculated: point at it to see why']] : [])].map(([k, label]) => ({ dot: ST[k][1], label })),
       footNote: `Features kept as is are exported as reviewed. ${cov.reviewed} of ${cov.papers} papers have a submitted version.`,

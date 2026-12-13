@@ -19,7 +19,7 @@ def v(text, unit='mm', status='ok', kept=False, qualifier=''):
 def ratio(length, width, formula='Length ÷ Width', sides=(L, W)):
     """The cell of one record that has both inputs."""
     found = {'l': {'7': {('r1',): length}}, 'w': {'7': {('r1',): width}}}
-    return calc.cells({**FIELD, 'formula': formula}, list(sides), found)['7', ('r1',)]
+    return calc.cells({**FIELD, 'formula': formula}, list(sides), found)['7', 'r1']
 
 
 class Pure(unittest.TestCase):
@@ -67,7 +67,10 @@ class Pure(unittest.TestCase):
         found = {'l': {'7': {('r1',): [v('10')], ('r2',): [v('20')]}}, 'w': {'7': {('r1', 'r2', 'r3'): [v('4')]}, '8': {('r1',): [v('4')]}}}
         got = calc.cells(FIELD, [L, W], found)
         self.assertEqual({k: x.get('value') or x['why'] for k, x in got.items()},
-                         {('7', ('r1',)): '2.5', ('7', ('r2',)): '5', ('8', ('r1',)): 'Length has no value.'})   # nothing for r3, nothing across papers
+                         {('7', 'r1'): '2.5', ('7', 'r2'): '5', ('7', 'r3'): 'Length has no value.', ('8', 'r1'): 'Length has no value.'})   # nothing across papers
+        both = {'l': {'7': {('r1', 'r2'): [v('10')]}}, 'w': {'7': {('r2', 'r3'): [v('4')], ('r1', 'r2', 'r3'): [v('5')]}}}
+        self.assertEqual({k: x.get('value') or x['why'] for k, x in calc.cells(FIELD, [L, W], both).items()},
+                         {('7', 'r1'): '2', ('7', 'r2'): '2.5', ('7', 'r3'): 'Length has no value.'})   # the smallest group wins
 
 
 class InNormalize(Service):

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatsSummary, statusOf } from './common.js';
+import { cellStatuses, formatsSummary, statusOf } from './common.js';
 
 test('the table summary of the formats found', () => {
   const num = { type: 'number', formats: [{ name: 'MPa', n: 52 }, { name: 'ksi', n: 6 }, { name: 'GPa', n: 1 }, { name: '“n/a”', n: 1 }, { name: 'Pa', n: 1 }] };
@@ -15,4 +15,9 @@ test('a feature status says its counts', () => {
   assert.equal(statusOf({ status: 'outdated', counts }).text, 'Outdated · 3 outdated');
   assert.equal(statusOf({ status: 'ready', counts: { ...counts, normalized: 0 } }).text, 'Ready to run');
   assert.equal(statusOf({ status: 'failed', counts, error: 'rate limit' }).text, 'Failed · rate limit');
+});
+
+test('a cell of Results has every status of its values', () => {
+  assert.deepEqual(cellStatuses({ status: 'ok' }), ['ok']);
+  assert.deepEqual(cellStatuses({ status: 'pending', statuses: ['rejected', 'pending'] }), ['rejected', 'pending']);
 });

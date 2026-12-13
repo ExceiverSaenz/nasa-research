@@ -44,3 +44,6 @@ export function statusOf(f) {
   }[f.status];
   return { text: note ? `${label} · ${note}` : label, dot };
 }
+
+// Every status in a cell of Results: one record can have several values of a feature, each with its own (BR-N09).
+export const cellStatuses = (cell) => cell.statuses || [cell.status];

@@ -332,6 +332,41 @@ class Service(ExtractionBase):
         self.assertEqual(self.c.get(f'{API}/{SID}/estimate', params={'model': SONNET}).json()['values'], 0)
         self.assertEqual(self.apply().json()['error']['code'], 'nothing_to_normalize')
 
+    def test_each_record_has_its_own_row(self):   # AC-N17, BR-N09
+        real = nz.reviewed_values
+
+        def reviewed(versions):
+            base = real(versions)[0]
+            group = [f'r{i}' for i in (1, 2, 10)]
+            given = [('composition_al', '6', '%', group), (YS, '700', 'MPa', ['r1']), (YS, '710', 'MPa', ['r10']), (YS, '720', 'MPa', ['r2'])]
+            return [{**base, 'id': f'7~{i}', 'feature_id': fid, 'value': value, 'unit': unit, 'record_ids': ids, 'record_labels': ['SS-J'] * len(ids)}
+                    for i, (fid, value, unit, ids) in enumerate(given)]
+        with mock.patch.object(nz, 'reviewed_values', reviewed):
+            lines = self.c.get(f'{API}/{SID}/results.csv').content.decode('utf-8-sig').splitlines()
+            self.assertEqual(lines[1:], ['7,SS-J,6 %,700 MPa', '7,SS-J,6 %,720 MPa', '7,SS-J,6 %,710 MPa'])   # r1, r2, r10: the same name is not one row
+            self.c.post(f'{API}/{SID}/rules/composition_al/versions', json={'decision': 'norm', 'text': 'Copy it.'}, headers={'If-Match': '"0"'})
+            res = self.c.get(f'{API}/{SID}/results').json()
+            self.assertEqual((len(res['rows']), res['left_out']['not_normalized']), (3, 1))   # one value left out, shown in three rows
+
+    def test_a_cell_keeps_the_status_of_each_of_its_values(self):   # BR-N09; found by the review of the PR
+        real = nz.reviewed_values
+
+        def reviewed(versions):
+            base = real(versions)[0]
+            return [{**base, 'id': f'7~{i}', 'feature_id': YS, 'value': value, 'unit': 'MPa', 'record_ids': ids, 'record_labels': ids}
+                    for i, (value, ids) in enumerate((('700', ['r1', 'r2']), ('710', ['r1']), ('720', ['r2'])))]
+        with mock.patch.object(nz, 'reviewed_values', reviewed):
+            self.save()
+            self.assertEqual(self.apply().status_code, 202)
+            self.idle()
+            self.assertEqual(self.c.patch(f'{API}/{SID}/values/7~0', json={'status': 'rejected', 'reason': 'Not a yield strength'}).status_code, 200)
+            res = self.c.get(f'{API}/{SID}/results').json()
+            self.assertEqual([(c['status'], c['statuses']) for r in res['rows'] for c in r['cells']], [('pending', ['rejected', 'pending'])] * 2)
+            self.assertEqual((res['left_out']['rejected'], res['left_out']['to_validate']), (1, 2))
+            self.c.patch(f'{API}/{SID}/values/7~1', json={'status': 'accepted'})
+            lines = self.c.get(f'{API}/{SID}/results.csv').content.decode('utf-8-sig').splitlines()
+            self.assertEqual(lines[1:], ['7,r1,710,MPa', '7,r2,,'])   # only the validated value of a mixed cell
+
     def test_tidy_is_exported_and_kept_in_the_versions(self):   # AC-N15, BR-N12
         col = lambda: [r['cells'][next(i for i, c in enumerate(res['columns']) if c['id'] == YS)]['value'] for r in res['rows']]   # noqa: E731
         real = nz.reviewed_values
