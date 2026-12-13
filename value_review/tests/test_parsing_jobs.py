@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from unittest import mock
 
@@ -182,7 +183,7 @@ class Making(Base):
         self.wait()
         text = (self.folder / '2' / 'markdown.md').read_bytes()
         pdfs = {p.name: p.read_bytes() for p in self.papers.iterdir()}
-        with mock.patch.object(self.ws.app.state.extraction, 'reading', return_value=['first try']):
+        with mock.patch.object(self.ws.app.state.extraction, 'reading', return_value=nullcontext(['first try'])):
             self.assertEqual(delete(status=409), 'parsing_in_use')
         for _ in range(2):   # twice with the same name: both are kept
             delete()

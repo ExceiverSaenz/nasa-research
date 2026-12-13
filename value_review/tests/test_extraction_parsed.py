@@ -3,8 +3,10 @@ AC-X22; ADR-041), against the local fake provider."""
 import hashlib
 import json
 import sys
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -150,6 +152,24 @@ class ReadParsed(ExtractionBase):
         result = self.root / 'results' / 'tensile' / 'sonnet-test' / '7-pdf_with_feature_guide.json'
         self.assertTrue(result.is_file())
         self.assertIn('is not in the workspace', json.dumps(self.c.post(f'{base}/copy').json()['blocked']))
+
+    def test_an_extraction_is_not_launched_while_its_parsing_run_is_deleted(self):   # AC-P22
+        _run, base = self.ready()
+        launched = []
+        launch = threading.Thread(target=lambda: launched.append(self.c.post(f'{base}/launch', json={'papers': ['7']})))
+        move = Path.rename
+
+        def slow_move(path, target):   # the extraction is launched between the check and the move
+            launch.start()
+            launch.join(1)
+            self.assertTrue(launch.is_alive())   # it waits for the deletion
+            return move(path, target)
+        with mock.patch.object(Path, 'rename', slow_move):
+            self.assertEqual(self.c.delete('/api/v1/parsing/tensile/mineru dec').status_code, 204)
+        launch.join(20)
+        self.assertEqual((launched[0].status_code, launched[0].json()['error']['code']), (409, 'parsing_not_found'))
+        self.assertEqual(self.c.get(base).json()['status'], 'draft')   # refused with the reason, not started and failed
+        self.assertEqual(self.fake.requests, [])
 
     def test_a_text_lost_while_the_run_waits_fails_that_paper(self):   # BR-X08
         _run, base = self.ready()

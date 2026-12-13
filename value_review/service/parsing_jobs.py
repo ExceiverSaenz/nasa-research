@@ -214,16 +214,16 @@ class Jobs:
         return self.view()
 
     def delete(self, set_name, name):
-        """Moves a run to ``parsed/.deleted/<set>/`` (BR-P18). ``reading`` tells which extractions are reading it now."""
+        """Moves a run to ``parsed/.deleted/<set>/`` (BR-P18). ``reading`` tells which extractions are reading it,
+        and lets none start until the folder has moved."""
         root = self.config.workspace
-        with self.lock:
+        with self.reading(set_name, name) as reading, self.lock:
             folder = parsing.find_run(root, set_name, name) if root is not None else None
             if folder is None:
                 raise ApiError(404, 'parsing_not_found', 'This parsing run is not in the workspace.')
             mine = self.job is not None and (self.job['set'], self.job['name']) == (set_name, name)
             if mine and self.job['running']:
                 raise ApiError(409, 'parsing_running', 'This run is being parsed. Stop it before deleting it.')
-            reading = self.reading(set_name, name)
             if reading:
                 raise ApiError(409, 'parsing_in_use', f'{", ".join(reading)} is extracting from this run. Wait for it, or cancel it, before deleting.')
             bin_folder = Path(root) / parsing.PARSED / parsing.DELETED / set_name
@@ -268,7 +268,7 @@ class Jobs:
 
 def install_parsing_jobs(app, config, clock, reading):
     """GET /parsing-jobs, POST /parsing-jobs, POST /parsing-jobs/stop, GET /parsing-sets/{set} and DELETE /parsing/{set}/{run}.
-    ``reading(set, run)``: the names of the extractions that are reading a parsing run now."""
+    ``reading(set, run)``: a context with the names of the extractions that are reading a parsing run; none starts inside it."""
     jobs = Jobs(config, clock, Service(os.environ.get('VALUE_REVIEW_PARSER_URL')), reading)
 
     @app.get('/api/v1/parsing-jobs')
