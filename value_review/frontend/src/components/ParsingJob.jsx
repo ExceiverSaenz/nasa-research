@@ -4,7 +4,7 @@ import { TIERS, firstTier, jobText, newRunName, parserOf, serviceText } from '..
 import { parsingHash } from '../lib/routes.js';
 import { Dialog } from './Dialogs.jsx';
 
-const EVERY = 2000, WAITING = 4000;   // ms between looks: while a paper is being parsed, and until the service answers
+const EVERY = 2000, WAITING = 4000;   // ms between looks: while a paper is being parsed, and until the service can run every tier
 
 // The parsing job and the MinerU service (104-parse-interface-contract.md): looks again while a job runs or the service
 // is starting. `onPaper` is called when a paper is finished or the job ends, so the page can read the folder again.
@@ -21,7 +21,9 @@ export function useParsingJob(onPaper) {
   }, []);
   const look = useCallback(() => api.parsingJob().then(take).catch(() => {}), [take]);
   useEffect(() => { look(); }, [look]);
-  const every = !state ? WAITING : state.job && state.job.running ? EVERY : state.service.configured && !state.service.ready ? WAITING : 0;
+  // the language model starts after MinerU, so it looks until every tier can run
+  const waiting = !state || (state.service.configured && state.service.tiers.length < TIERS.length);
+  const every = state && state.job && state.job.running ? EVERY : waiting ? WAITING : 0;
   useEffect(() => {
     if (!every) return undefined;
     const timer = setInterval(look, every);
@@ -55,7 +57,8 @@ export function NewParsingDialog({ runs, service, onClose, onStarted }) {
   const [sets, setSets] = useState(null);
   const [set, setSet] = useState('');
   const [name, setName] = useState('');
-  const [tier, setTier] = useState(firstTier(service));
+  const [picked, setPicked] = useState(null);
+  const tier = picked || firstTier(service);   // the default follows what can run, until the expert picks one
   const [typed, setTyped] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -81,7 +84,7 @@ export function NewParsingDialog({ runs, service, onClose, onStarted }) {
         {(sets || []).map((s) => <option key={s.name} value={s.name}>{s.name} · {s.pdfs} {s.pdfs === 1 ? 'PDF' : 'PDFs'}</option>)}
       </select></label>
       {sets && sets.length === 0 && <span className="c-muted">No paper set has PDFs. Upload them in Papers first.</span>}
-      <label className="c-dlabel">Tier<select className="c-din" value={tier} aria-describedby="np-tier" onChange={(e) => { setTier(e.target.value); setError(''); }}>
+      <label className="c-dlabel">Tier<select className="c-din" value={tier} aria-describedby="np-tier" onChange={(e) => { setPicked(e.target.value); setError(''); }}>
         {TIERS.map(([id, label]) => <option key={id} value={id} disabled={!service.tiers.includes(id)}>{label}{service.tiers.includes(id) ? '' : ' · not available now'}</option>)}
       </select></label>
       <span id="np-tier" className="c-muted">{TIERS.find(([id]) => id === tier)[2]}</span>

@@ -76,6 +76,25 @@ test.describe('with a workspace', () => {
     expect(asked.filter((u) => !u.startsWith('data:'))).toEqual([]);
   });
 
+  test('the language model starts after MinerU: Advanced becomes the default by itself', async ({ page }) => {
+    let loading = true;
+    await page.route('**/api/v1/parsing-jobs', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (loading) body.service.tiers = ['flash', 'basic'];
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto('/#/parsing');
+    await expect(page.locator('main')).toContainText('Advanced and Standard cannot run now');
+    await page.getByRole('button', { name: 'New parsing' }).click();
+    const tier = page.getByRole('dialog', { name: 'New parsing' }).getByLabel('Tier');
+    await expect(tier).toHaveValue('basic');
+    loading = false;
+    await expect(tier).toHaveValue('advanced');
+    await tier.selectOption('flash');
+    await expect(tier).toHaveValue('flash');
+  });
+
   test('a run made here: new parsing, its papers, and a PDF added later', async ({ page, server }) => {
     const ws = path.join(server.root, 'workspace');
     await page.goto('/#/parsing');
