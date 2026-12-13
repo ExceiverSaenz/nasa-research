@@ -84,6 +84,32 @@ class InNormalize(Service):
                                         'formula': 'Yield strength × Al content', 'inputs': [YS, 'composition_al']})
         store.write_version(SEED_ID, {**v1, 'n': 2, 'content': content})
 
+    def change(self, edit):
+        """Save the next schema version after ``edit(fields by id)``."""
+        store = self.c.app.state.extraction.schema_store
+        last, _ = store.latest(SEED_ID)
+        edit({f['field_id']: f for g in last['content']['groups'] for f in g['fields']})
+        store.write_version(SEED_ID, {**last, 'n': last['n'] + 1})
+
+    def cell(self, fid):
+        res = self.c.get(f'{API}/{SID}/results').json()
+        return next(r['cells'] for r in res['rows'] if r['record'] != '—')[next(i for i, c in enumerate(res['columns']) if c['id'] == fid)]
+
+    def test_a_field_that_became_calculated_and_a_renamed_input(self):   # found by the review of the PR
+        base = nz.reviewed_values({p: self.c.app.state.normalize.ctx.source(SID).store.latest(p)[0] for p in ('7',)})[0]
+        values = [{**base, 'id': f'7~{i}', 'feature_id': fid, 'value': value, 'unit': unit, 'record_labels': ['r']}
+                  for i, (fid, value, unit) in enumerate(((YS, '700', 'MPa'), ('composition_al', '2', '%'), ('ultimate_tensile_strength', '999', 'MPa')))]
+        self.c.post(f'{API}/{SID}/rules/ultimate_tensile_strength/versions', json={'decision': 'norm', 'text': 'Copy it.'}, headers={'If-Match': '"0"'})
+        with mock.patch.object(nz, 'reviewed_values', lambda versions: values):
+            self.assertEqual(self.cell('ultimate_tensile_strength')['value'], '999 MPa')
+            self.change(lambda f: (f['composition_al'].update(name='Al + traces'), f['twice'].update(formula='Yield strength × Al + traces'),
+                                   f['ultimate_tensile_strength'].update(type='calculated', unit='', formula='Yield strength ÷ Al + traces', inputs=[YS, 'composition_al'])))
+            self.assertEqual(self.cell('twice')['value'], '1400 MPa·%')
+            self.assertEqual(self.cell('ultimate_tensile_strength'), {'value': '350 MPa/%', 'status': 'ok'})   # not the 999 read before
+            f = self.feature('ultimate_tensile_strength')
+            self.assertEqual((f['decision'], f['status'], f['count'], f['formula']), ('calc', 'calc', 0, 'Yield strength ÷ Al content'))
+            self.assertEqual(self.c.get(f'{API}/{SID}/results').json()['left_out']['not_normalized'], 0)
+
     def test_a_calculated_feature_is_shown_exported_and_never_sent_to_the_model(self):   # AC-N16
         def reviewed(versions):
             base = real(versions)[0]

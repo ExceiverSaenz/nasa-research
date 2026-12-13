@@ -89,7 +89,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
   - Repeated spaces become one. For text and categories, the spelling is the allowed value when there is one, else the one that most reviewed values have. Units and numbers keep their letters: mPa is not MPa.
   - What would change is shown before saving. The reviewed values do not change: only Results and the CSV do. It is part of the rule, with its versions.
 - **BR-N13 · Calculated fields.** Normalize works out the value of each calculated field when it is read, with the formula of Schema (one field, one operator ÷ × + −, another field). No model is called and nothing is stored or validated.
-  - The fields and formulas are the ones of the latest saved version of the schema, even when the extraction was made with an older one: they are not read from the papers.
+  - The fields and formulas are the ones of the latest saved version of the schema, even when the extraction was made with an older one: they are not read from the papers. A field that became calculated after the extraction is calculated too, and the values read for it before are not used.
   - It reads what Results exports: the validated value of a normalized feature, or the reviewed value of a kept one.
   - A record has a value when one input was given for it, and the other for it or for a group of records that includes it (the smallest group). Nothing is taken from another paper.
   - An input must be one plain number. Ranges, "± 25", "> 5", words, decimal commas, and several different values for the same record are not used. An uncertainty in its own output field is not carried over.

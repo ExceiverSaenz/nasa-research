@@ -115,10 +115,11 @@ def one(values, label, unit):
 def cells(field, inputs, found):
     """{(paper, record ids): {value, unit} or {why}} of one calculated field.
 
+    ``field['input_names']``: the names in its formula, when they are not the inputs' labels.
     ``inputs``: its two fields as {field_id, label, unit}. ``found``: {field_id: {paper: {record ids: values}}}. A record
     gets a value when one of the inputs was given for it and the other for it or for a group of records that has it."""
     out = {}
-    op = operator(field['formula'], [i['label'] for i in inputs])
+    op = operator(field['formula'], field.get('input_names') or [i['label'] for i in inputs])
     sides = [found.get(i['field_id'], {}) for i in inputs]
     for paper, ids in dict.fromkeys((p, k) for side in sides for p, keys in side.items() for k in keys):
         here = [side.get(paper, {}) for side in sides]

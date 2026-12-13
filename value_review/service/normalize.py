@@ -253,18 +253,22 @@ def install_normalize(app, ctx: NormalizeContext):
 
     def with_calculated(fields, ref):
         """The fields with the calculated ones of the schema's latest saved version (BR-N13): they are not read from the
-        papers, so an extraction made before one was added or changed gets it too."""
+        papers, so an extraction made before one was added or changed gets it too. A field that became calculated is
+        calculated here too. ``input_names``: the names its formula was written with, which can be newer than the labels."""
         latest, _problems = ctx.extraction.schema_store.latest(ref['id'])
         if latest is None or latest['n'] <= ref['version']:
             return fields
-        out = [f for f in fields if not f['calculated']]
+        newest = fields_of(latest['content'])
+        names = {f['field_id']: f['label'] for f in newest}
+        now = {f['field_id'] for f in newest if f['calculated']}
+        out = [f for f in fields if not f['calculated'] and f['field_id'] not in now]
         at = 0
-        for f in fields_of(latest['content']):
+        for f in newest:
             here = next((i for i, x in enumerate(out) if x['field_id'] == f['field_id']), None)
             if here is not None:
                 at = here + 1
             elif f['calculated']:
-                out.insert(at, f)
+                out.insert(at, {**f, 'input_names': [names.get(i, '') for i in f['inputs']]})
                 at += 1
         return out
 
@@ -304,8 +308,9 @@ def install_normalize(app, ctx: NormalizeContext):
 
     def feature_view(sid, f, reviewed, current, apply_state):
         fid = f['field_id']
-        mine = [v for v in reviewed if v['feature_id'] == fid]
-        k, rule, problems = current_rule(sid, fid)
+        calc = f['type'] == 'calculated'   # what was read or normalized before the field became calculated is not used
+        mine = [] if calc else [v for v in reviewed if v['feature_id'] == fid]
+        k, rule, problems = (0, None, []) if calc else current_rule(sid, fid)
         r = rule_out(f, rule, k)
         stored, problem = ctx.store(sid).read_values(fid)
         if problem:
@@ -379,7 +384,7 @@ def install_normalize(app, ctx: NormalizeContext):
             if f['type'] != 'calculated':
                 continue
             names = [label.get(i, 'a field that this extraction does not have') for i in f['inputs']]
-            op = calculated.operator(f['formula'], names)
+            op = calculated.operator(f['formula'], f.get('input_names') or names)
             got = [r['cells'][at[f['field_id']]] for r in rows] if f['field_id'] in at else []
             view.update({'formula': f'{names[0]} {op} {names[1]}' if op and len(names) == 2 else f['formula'], 'inputs': f['inputs'],
                          'calculated': {'n': sum(1 for x in got if x['status'] == 'ok'),
