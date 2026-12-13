@@ -54,3 +54,6 @@ token*.json
 /new_code/inputs/
 /papers/
 *.env
+# Invented papers for the tests (value_review/tests/data/flash/README.md)
+!value_review/tests/data/flash/*.pdf
+!value_review/tests/data/flash/*.zip

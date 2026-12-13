@@ -1521,3 +1521,29 @@ worse than a missing one.
 - Saving a new formula in Schema changes the Results of the extractions made with that schema.
 - A formula has two inputs. A calculated field cannot read another one.
 - The uncertainty of the inputs is not carried over.
+
+## ADR-048 · Review warns about text read with Flash, and never blocks it
+
+**Status** · Accepted (the user asked for a warning that does not block)
+**Date** · 2026-12-13
+**Reference** · BR-R10, AC-R11, BR-W11; extends ADR-044
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| A notice on each paper (chosen) | The expert decides with the page at the side | It does not say which value is wrong |
+| Nothing new | No work | A quote copied from damaged text is found in the PDF and looks right |
+| Leave out papers with doubtful text | No wrong values from them | There is no rule to tell which text is doubtful |
+
+### Decision and rationale
+
+The extraction's `run.json` keeps the tier (`input_tier`) when it is launched, because the parsing run can be deleted
+later. Papers with text are copied from the PDF; in a scan, Flash reads the picture with a small model. Both can give wrong
+characters.
+
+### Consequences
+
+- Extractions launched before have no tier and no notice.
+- The notice is only for Flash. Basic and Standard also take text from the PDF, and have none.
+- A scanned page inside a PDF with text gives only a picture with Flash: its words are not in the text, and nothing says so.

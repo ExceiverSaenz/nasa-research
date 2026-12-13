@@ -426,3 +426,21 @@ Gaps: the tablet layout's field notes are covered by the desktop e2e only.
 | BR-P08 never replaced | `test_a_folder_that_exists_is_never_replaced` | Covered |
 | BR-P13 line boxes, crop and rotation | `Lines` | Covered |
 | BR-X15 quotes in lines and blocks | `test_quotes`, `test_a_run_copied_in_without_lines` | Covered |
+
+## From the PDF to the CSV with Flash (BR-R10)
+
+`test_flash_workflow.py` uses what the real Flash gave for two invented papers (`tests/data/flash/`), one with text and one scan.
+
+| Criterion | Test | Result |
+|---|---|---|
+| Parsing → Extraction → Review → Normalize → CSV in one test | `test_from_the_pdf_to_the_csv` | Covered |
+| Page marks and boxes on Flash's real text | `FlashOutput` | Covered; two defects found and fixed |
+| A paper with empty text, a PDF changed after parsing | `test_papers_that_cannot_be_read` | Covered |
+| The model fails, then Retry | `test_a_failure_of_the_model_and_retry` | Covered |
+| A paper corrected after its values were validated | `test_a_paper_corrected_after_its_values_were_validated` | Covered |
+| AC-R11 the notice, also after the parsing run is deleted | `test_the_parsing_run_is_deleted_afterwards`, `test_what_else_an_extraction_can_read`; e2e flash | Covered |
+| Real Flash on tensile 2, 4, 5 and 20 (2026-12-13, by hand, on copies) | None | 20 of 20 pages marked. 169 of the 188 quotes of an earlier extraction from the PDFs are in the text |
+| The values that a real model reads from Flash text | None: only the fake provider is used | Not checked |
+
+Defects: a figure, or a table written in another form than in the layout, that begins a page was counted in the page before
+it (every tier); and text between a "<" and a ">" was left out when looking for a quote in a block.

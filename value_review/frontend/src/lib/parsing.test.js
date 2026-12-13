@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteText, dateOf, jobText, newRunName, noteOf, parserOf, firstTier, serviceText, sizeOf, statusOf } from './parsing.js';
+import { deleteText, dateOf, jobText, newRunName, noteOf, parserOf, firstTier, flashNotice, serviceText, sizeOf, statusOf } from './parsing.js';
 import { parseRoute, parsingHash, sectionOf } from './routes.js';
 
 const run = { set: 'tensile', name: 'm', parser: 'mineru', variant: 'pipeline', created_at: null, parsed: 2, stale: 0, missing: 0, incomplete: 0, no_pdf: 0, problem: null };
@@ -60,4 +60,9 @@ test('deleting a run says what happens to the extractions that read it', () => {
   assert.match(deleteText(gone)[0], /^1 parsed paper of tensile\./);
   assert.match(deleteText({ ...gone, used_by: ['a', 'b'] })[1], /^2 extractions read this run: a, b\./);
   assert.ok(deleteText(gone)[1].includes('parsed\\.deleted\\tensile\\'));
+});
+
+test('parsing: only text read with Flash has a notice in Review', () => {   // BR-R10
+  assert.match(flashNotice('flash'), /Compare each value with the page/);
+  for (const tier of ['basic', 'standard', 'advanced', null, undefined]) assert.equal(flashNotice(tier), null);
 });

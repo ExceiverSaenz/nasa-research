@@ -77,11 +77,12 @@ codes; 404 `paper_not_found`; 422 `nothing_to_extract`.
   key, an unknown model, a refused request, a cut answer or a refusal are not.
 - **Model call with a parsing run** (BR-X14) · Two text parts and no PDF: `<paper>` + the Markdown + `</paper>`, then the
   saved prompt followed by the tool's note on how the paper is given. `<!-- page N -->` marks are added where the first
-  block of each page of `middle.json` (MinerU 4) is found in the Markdown; without any, the note asks for page 0. The
+  block of each page of `middle.json` (MinerU 4) is found in the Markdown (a figure by the link of its image, a table
+  also by its title or its cells); without any, the note asks for page 0. The
   estimate uses the length of the text and the prompt (3 characters per token) and the catalog's usual answer.
 - **Result file** · `results/<set>/<run>/<paper>-pdf_with_feature_guide.json` in the format of the existing LLM results
   (`mode` `api_pdf`, `feature_id` = the schema's `field_id`, one region and evidence per value, box from the quote) and
-  `run.json` (the manifest: run id, name, set, schema, prompt and System prompt versions, model, `input`, dates, per-paper
+  `run.json` (the manifest: run id, name, set, schema, prompt and System prompt versions, model, `input`, `input_tier`, dates, per-paper
   tokens, cost, time and, for parsed text, `text_sha256` of what was sent). Review reads the manifest for the run's schema, model and finish date.
 - **Spending** · `annotations/spending.json` `{keys: {<key id>: {"YYYY-MM": usd}}}`; `GET /keys` shows `spent_usd` for
   the current month.

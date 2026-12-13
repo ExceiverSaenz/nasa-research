@@ -16,6 +16,7 @@
     "system_prompt_version": { "type": ["integer", "null"] },
     "model": { "type": "string" },
     "input": { "type": "string", "pattern": "^(pdf|parsed/.+)$", "description": "What the model read: the whole PDF, or the text of a parsing run (BR-W11). Missing: pdf." },
+    "input_tier": { "type": "string", "minLength": 1, "description": "The tier of MinerU that made that parsing run, when its run.json says it (BR-R10)." },
     "launched_at": { "type": "string", "format": "date-time" },
     "finished_at": { "type": ["string", "null"], "format": "date-time" },
     "papers": {

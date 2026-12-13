@@ -13,7 +13,7 @@ export const TIERS = [
   ['advanced', 'Advanced', 'The most careful and the slowest. A language model also reads the page layout, and describes images and charts. Check any number it reads from a chart.'],
   ['standard', 'Standard', 'A language model reads formulas, scans and the tables that the text of the PDF does not give.'],
   ['basic', 'Basic', 'Small models only. Faster; tables with shared cells may come out wrong.'],
-  ['flash', 'Flash', 'The fastest. Takes the text of the PDF as it is, for a quick look.'],
+  ['flash', 'Flash', 'The fastest, for a quick look. Takes the text of the PDF, or reads the page when it is a scan.'],
 ];
 // The tier New parsing starts with: the one of Settings when the service can run it, else the most careful one it can run.
 export const firstTier = (service, wanted) => (service.tiers.includes(wanted) ? wanted : (TIERS.find(([id]) => service.tiers.includes(id)) || TIERS[0])[0]);
@@ -83,3 +83,8 @@ export function newRunName(runs, set, today) {
     if (!taken.has(name)) return name;
   }
 }
+
+// What Review says on a paper whose values come from text read with Flash (BR-R10), or null. `tier`: OP-02's input_tier.
+export const flashNotice = (tier) => (tier === 'flash'
+  ? 'These values come from text read with Flash, the fastest way of Parsing. It can have wrong characters, mostly in scanned papers. Compare each value with the page.'
+  : null);
