@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import math
+import re
 import threading
 import time
 from collections import Counter
@@ -722,9 +723,14 @@ def install_normalize(app, ctx: NormalizeContext):
         def use(v, text, unit, status, kept=False, qualifier=''):
             found.setdefault(v['feature_id'], {}).setdefault(v['paper'], {}).setdefault(tuple(v['record_ids']), []).append(
                 {'text': text or '', 'unit': unit or '', 'status': status, 'kept': kept, 'qualifier': qualifier})
-        rows = {}
+        rows = {}   # one per record: a value given for several records is in the row of each (BR-N09)
         for v in reviewed:
-            rows.setdefault((v['paper'], tuple(v['record_ids'])), {'paper': v['paper'], 'record': ', '.join(v['record_labels']) or '—'})
+            for rid, label in zip(v['record_ids'], v['record_labels'], strict=True) if v['record_ids'] else [('', '')]:
+                rows.setdefault((v['paper'], rid), {'paper': v['paper'], 'record': label or '—'})
+
+        def put(v, fid, part):
+            for rid in v['record_ids'] or ['']:
+                cells.setdefault((v['paper'], rid, fid), []).append(part)
         for f in fields:
             fid = f['field_id']
             mine = [v for v in reviewed if v['feature_id'] == fid]
@@ -741,39 +747,40 @@ def install_normalize(app, ctx: NormalizeContext):
                 for v in mine:
                     value, unit = new.get(v['id'], (v['value'], v['unit']))
                     use(v, value, unit, 'ok', kept=True)
-                    cells.setdefault((v['paper'], tuple(v['record_ids']), fid), []).append(('', nz.shown(value, unit), 'ok'))
+                    put(v, fid, ('', nz.shown(value, unit), 'ok'))
                 continue
             names = [o['label'] for o in r['output_fields'] if o['on']] or ['Value']
             columns.append({'id': fid, 'label': f['label'], 'unit': f['unit'], 'kind': 'norm', 'fields': names})
             stored, _problem = ctx.store(sid).read_values(fid)
             for v in mine:
                 s = stored.get(v['id'])
-                key = (v['paper'], tuple(v['record_ids']), fid)
                 if s is None:
                     left['not_normalized'] += 1
-                    cells.setdefault(key, []).append((None, nz.shown(v['value'], v['unit']), 'pending'))
+                    status = 'pending'
                 elif nz.is_outdated(s, current, k):
                     left['outdated'] += 1
-                    cells.setdefault(key, []).append((s, s['display'], 'outdated'))
+                    status = 'outdated'
                 elif s['status'] == 'rejected':
                     left['rejected'] += 1
-                    cells.setdefault(key, []).append((s, s['display'], 'rejected'))
+                    status = 'rejected'
                 elif s['status'] in nz.VALIDATED:
-                    cells.setdefault(key, []).append((s, s['display'], 'ok'))
+                    status = 'ok'
                 else:
                     left['to_validate'] += 1
-                    cells.setdefault(key, []).append((s, s['display'], 'pending'))
+                    status = 'pending'
+                put(v, fid, (s, s['display'] if s else nz.shown(v['value'], v['unit']), status))
                 part = {x['name']: x['value'] for x in (s or {}).get('fields', [])}
-                use(v, part.get(NUMBER_FIELDS[0]), (s or {}).get('unit'), cells[key][-1][2], qualifier=(part.get(NUMBER_FIELDS[3]) or '').strip())
+                use(v, part.get(NUMBER_FIELDS[0]), (s or {}).get('unit'), status, qualifier=(part.get(NUMBER_FIELDS[3]) or '').strip())
         by_id = {f['field_id']: f for f in fields}
         for f in fields:
             if f['type'] == 'calculated':
                 gone = {'label': 'One of its fields', 'unit': ''}   # not in the schema version of this extraction
                 sides = [{'field_id': i, 'label': by_id.get(i, gone)['label'], 'unit': by_id.get(i, gone)['unit']} for i in f['inputs']]
-                for (paper, ids), x in calculated.cells(f, sides, found).items():
-                    cells[paper, ids, f['field_id']] = [(x, nz.shown(x['value'], x['unit']), 'ok') if 'value' in x else (x, '—', 'calc')]
+                for (paper, rid), x in calculated.cells(f, sides, found).items():
+                    cells[paper, rid, f['field_id']] = [(x, nz.shown(x['value'], x['unit']), 'ok') if 'value' in x else (x, '—', 'calc')]
         columns = [col for col in columns if col['kind'] != 'calc' or any(key[2] == col['id'] for key in cells)]
-        order = lambda key: (workspace._order(key[0]), key[1])   # noqa: E731
+        natural = lambda rid: [(not x.isdigit(), int(x) if x.isdigit() else 0, x) for x in re.split(r'(\d+)', rid)]   # noqa: E731  r2 before r10
+        order = lambda key: (workspace._order(key[0]), natural(key[1]))   # noqa: E731
         out_rows = []
         for key in sorted(rows, key=order):
             row = rows[key]

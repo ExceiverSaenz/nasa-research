@@ -76,9 +76,10 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
   - "Accept all" for a case leaves out flagged and Outdated values.
   - "Modified by" is the profile name.
 - **BR-N09 · Results.** One row per paper and record, one column per feature.
+  - A value given for several records is in the row of each, so a row has everything known about its record. Records with the same name keep separate rows, in the order of the extraction.
   - Only Accepted and Corrected values that are not Outdated are exported.
   - Keep-as-is features (and features with no decision) are exported as reviewed.
-  - The values left out are counted (to validate or not normalized, outdated, rejected).
+  - The values left out are counted once each, however many rows they are in (to validate or not normalized, outdated, rejected).
   - The CSV has one column per output field (`<feature> · <field>`) plus `<feature> · unit`, with the Settings separator and encoding.
     A column that is empty in every row is left out (paper and record always stay); with no rows, every column is listed.
 - **BR-N10 · Try.** "Try on 10 values" calls the model on up to 10 reviewed values with the current, unsaved rule. Nothing is written except the key's spending.
@@ -91,7 +92,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 - **BR-N13 · Calculated fields.** Normalize works out the value of each calculated field when it is read, with the formula of Schema (one field, one operator ÷ × + −, another field). No model is called and nothing is stored or validated.
   - The fields and formulas are the ones of the latest saved version of the schema, even when the extraction was made with an older one: they are not read from the papers. A field that became calculated after the extraction is calculated too, and the values read for it before are not used.
   - It reads what Results exports: the validated value of a normalized feature, or the reviewed value of a kept one.
-  - A record has a value when one input was given for it, and the other for it or for a group of records that includes it (the smallest group). Nothing is taken from another paper.
+  - A record has a value when each input was given for it or for a group of records that includes it (the smallest group). Nothing is taken from another paper.
   - An input must be one plain number. Ranges, "± 25", "> 5", words, decimal commas, and several different values for the same record are not used. An uncertainty in its own output field is not carried over.
   - Units are not converted. When the schema gives a unit to an input, its value must be in that unit. Equal units cancel in ÷; + and − need equal units.
   - Products and quotients have 6 significant digits; sums are exact.
@@ -117,6 +118,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 | AC-N14 | Two extractions with features in common, one with rules | Copy rules | The rules are listed with what they replace; the ticked ones become new versions with their note; the others do not change |
 | AC-N15 | Keep as is, and values that differ only in spaces or capital letters | Tick the checkbox and save | The changes are listed; Results and the CSV have one spelling; older rule versions read as not ticked |
 | AC-N16 | A calculated field saved in Schema after the extraction was made | Open Rules, Results and the CSV | The formula, its inputs and how many records have a value; the value and its unit where both inputs can be used; elsewhere, why not; no model is called |
+| AC-N17 | A value given for several records, and records with the same name | Results; download the CSV | One row per record, each with the shared value and its own ones; a value left out is counted once |
 
 ## Constraints and references
 

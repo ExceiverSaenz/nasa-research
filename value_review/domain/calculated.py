@@ -75,13 +75,13 @@ def apply(op, a, b):
 
 
 def nearest(found, ids):
-    """(values, whether they are of these records): the values given for exactly ``ids``, else those given for the fewest
-    records that include them, as a width reported once for every specimen of a paper."""
+    """The values given for exactly ``ids``, else those given for the fewest records that include them, as a width
+    reported once for every specimen of a paper."""
     if found.get(ids):
-        return found[ids], True
+        return found[ids]
     wider = [k for k in found if ids and set(ids) < set(k)]
     few = min((len(k) for k in wider), default=0)
-    return [v for k in wider if len(k) == few for v in found[k]], False
+    return [v for k in wider if len(k) == few for v in found[k]]
 
 
 def one(values, label, unit):
@@ -113,26 +113,24 @@ def one(values, label, unit):
 
 
 def cells(field, inputs, found):
-    """{(paper, record ids): {value, unit} or {why}} of one calculated field.
+    """{(paper, record id): {value, unit} or {why}} of one calculated field.
 
     ``field['input_names']``: the names in its formula, when they are not the inputs' labels.
     ``inputs``: its two fields as {field_id, label, unit}. ``found``: {field_id: {paper: {record ids: values}}}. A record
-    gets a value when one of the inputs was given for it and the other for it or for a group of records that has it."""
+    gets a value when each input was given for it or for a group of records that has it; with only one of them, it says
+    what is missing. A value of no record has the id ''."""
     out = {}
     op = operator(field['formula'], field.get('input_names') or [i['label'] for i in inputs])
     sides = [found.get(i['field_id'], {}) for i in inputs]
-    for paper, ids in dict.fromkeys((p, k) for side in sides for p, keys in side.items() for k in keys):
-        here = [side.get(paper, {}) for side in sides]
-        got = [nearest(h, ids) for h in here]
-        if any(not values and any(set(k) < set(ids) for k in h if k) for (values, _), h in zip(got, here, strict=True)):
-            continue   # the other input is given record by record: each of those records has its own value
+    for paper, rid in dict.fromkeys((p, r) for side in sides for p, keys in side.items() for k in keys for r in k or ('',)):
+        got = [nearest(side.get(paper, {}), (rid,) if rid else ()) for side in sides]
         try:
             if len(inputs) != 2 or op is None:
                 raise NotCalculated('Choose its two fields and the operator in Schema')
-            number_, unit = apply(op, *(one(values, i['label'], i['unit']) for (values, _), i in zip(got, inputs, strict=True)))
-            out[paper, ids] = {'value': shown(number_), 'unit': unit}
+            number_, unit = apply(op, *(one(values, i['label'], i['unit']) for values, i in zip(got, inputs, strict=True)))
+            out[paper, rid] = {'value': shown(number_), 'unit': unit}
         except NotCalculated as why:
-            out[paper, ids] = {'why': f'{why}.'}
+            out[paper, rid] = {'why': f'{why}.'}
         except InvalidOperation:
-            out[paper, ids] = {'why': 'The numbers are too large.'}
+            out[paper, rid] = {'why': 'The numbers are too large.'}
     return out
