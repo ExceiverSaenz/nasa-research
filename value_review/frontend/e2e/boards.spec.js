@@ -119,3 +119,21 @@ test('Normalize: rules copied from another extraction are saved here as versions
   expect((await server.api('/normalize/default/rules/yield_strength/versions')).versions[0].note).toBe('Copied from Model B, v1');
   expect((await server.api(`/normalize/default/rules/${second}`)).text).toBe('Mine.');
 });
+
+test('Normalize: Keep as is can tidy spacing and capital letters', async ({ page, server }) => {   // AC-N15
+  await setUp(server);
+  await page.goto('/#/normalize/default');
+  await page.getByRole('button', { name: /^Yield strength/ }).click();
+  await page.getByRole('radio', { name: 'Keep as is' }).click();
+  const tidy = page.getByRole('checkbox', { name: 'Only tidy spacing and capital letters' });
+  await expect(tidy).not.toBeChecked();
+  await expect(page.getByText('No reviewed value needs it now.')).toBeVisible();
+  await tidy.check();
+  await page.getByRole('button', { name: 'Save decision' }).click();
+  await expect(page.getByText('Decision saved as v1.')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /^Yield strength/ }).click();
+  await expect(tidy).toBeChecked();
+  const rule = await server.api('/normalize/default/rules/yield_strength');
+  expect([rule.decision, rule.tidy]).toEqual(['keep', true]);
+});

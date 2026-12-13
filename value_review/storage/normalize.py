@@ -62,7 +62,7 @@ class NormalizeStore:
         errs = schemas.errors('normalize-rule', data)
         if not errs and (data['n'] != n or data['field_id'] != field_id):
             errs = [('/n', 'does not match the file name')]
-        return (None, f'{field_id}/{path.name}: {errs[0][0]} {errs[0][1]}') if errs else (data, None)
+        return (None, f'{field_id}/{path.name}: {errs[0][0]} {errs[0][1]}') if errs else ({'tidy': False, **data}, None)
 
     def current_rule(self, field_id):
         """(current number, newest readable version or None, next free number, problems)."""

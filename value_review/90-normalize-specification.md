@@ -86,6 +86,9 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 - **BR-N11 · Copy rules.** The current rules of another extraction can be copied for the features both have: the same field, or one with the same name, and the same type. Archived and calculated features are left out.
   - Each chosen rule is saved as a new version here, with the note "Copied from <extraction>, v<n>". Nothing is normalized until the expert runs it. Values, validations and results are not copied.
   - Ticked at first: only the features with no rule or unsaved change here and the same target unit. The others say what they replace, or that the unit is different.
+- **BR-N12 · Tidy.** With Keep as is, the expert can export one spelling for the values that differ only in spaces or capital letters. No model is called.
+  - Repeated spaces become one. For text and categories, the spelling is the allowed value when there is one, else the one that most reviewed values have. Units and numbers keep their letters: mPa is not MPa.
+  - What would change is shown before saving. The reviewed values do not change: only Results and the CSV do. It is part of the rule, with its versions.
 
 ## Acceptance criteria
 
@@ -105,6 +108,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 | AC-N12 | A rule text | Try on 10 values | Results shown; no rule or value file written |
 | AC-N13 | Any Normalize action | — | Review's version files and the originals are byte-identical before and after |
 | AC-N14 | Two extractions with features in common, one with rules | Copy rules | The rules are listed with what they replace; the ticked ones become new versions with their note; the others do not change |
+| AC-N15 | Keep as is, and values that differ only in spaces or capital letters | Tick the checkbox and save | The changes are listed; Results and the CSV have one spelling; older rule versions read as not ticked |
 
 ## Constraints and references
 

@@ -380,6 +380,7 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-N12 try writes nothing | `test_try_writes_nothing` | Covered |
 | AC-N13 Review files untouched | `test_first_workflow` (digest before and after) | Covered |
 | AC-N14 Copy rules | `test_rules_of_another_extraction`; e2e "rules copied from another extraction…" | Covered |
+| AC-N15 Tidy | `test_tidy_spacing_and_capital_letters`, `test_tidy_is_exported_and_kept_in_the_versions`; e2e "Keep as is can tidy…" | Covered |
 
 ## Parsing (100-parsing-specification.md)
 
