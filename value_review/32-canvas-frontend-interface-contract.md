@@ -62,7 +62,7 @@ What the front end draws but the backend cannot serve yet. Each row closes when 
 | PEND-05 | System prompts and their versions | — | Closed: Settings, Extraction and Normalize use the service (ADR-019, ADR-034) |
 | PEND-06 | The assistant that proposes prompt changes | — | Closed: the run's model proposes, the expert applies (ADR-045, BR-X16) |
 | PEND-07 | Test and launch of runs, progress, cost | — | Closed: the service (ADR-025 to ADR-029); Google and own-server models still pending |
-| PEND-08 | Normalization rules, validation, results | — | Closed: the service (90-normalize-specification.md); the assistant's chat: ADR-045; Copy rules still pending |
+| PEND-08 | Normalization rules, validation, results | — | Closed: the service (90-normalize-specification.md); the assistant's chat: ADR-045; Copy rules: BR-N11 |
 | PEND-09 | Username and initials | Settings · Profile, top bar | Closed: the service (ADR-018) |
 | PEND-10 | Autosave off or every 30 s | Settings · Review and export, Review | Closed: the service (ADR-018) |
 | PEND-11 | CSV separator and encoding for the service's downloads | Papers and history downloads | Closed: the service applies them (OP-T03) |

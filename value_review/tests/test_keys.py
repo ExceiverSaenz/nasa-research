@@ -154,6 +154,26 @@ class Keys(Base):
         s = self.client.get('/api/v1/settings').json()
         self.assertEqual((s['models_enabled'], s['default_model']), (['anthropic:claude-opus-5-5'], 'anthropic:claude-opus-5-5'))
 
+    def test_prices(self):   # AC-K11, BR-K08
+        self.add()
+        row = lambda r, mid: next(m for m in r.json()['models'] if m['id'] == mid)   # noqa: E731
+        put = lambda mid, price: self.client.put('/api/v1/models/price', json={'id': mid, 'price': price})   # noqa: E731
+        r = put('openai:gpt-test-1', {'input': 2, 'output': 10})
+        self.assertEqual(r.status_code, 200, r.text)
+        got = row(r, 'openai:gpt-test-1')
+        self.assertEqual((got['usd_per_mtok'], got['price_source'], got['usd_per_paper']), ({'input': 2, 'output': 10}, 'settings', 0.16))
+        got = row(put('anthropic:claude-opus-5-5', {'input': 1, 'output': 1}), 'anthropic:claude-opus-5-5')   # over the catalog's
+        self.assertEqual((got['price_source'], got['usd_per_paper'], got['catalog_price']), ('settings', 0.064, {'input': 4, 'output': 20}))
+        self.client.put('/api/v1/models', json={'enabled': ['openai:gpt-test-1']})   # other saves keep the prices
+        self.client.put('/api/v1/settings', json={'keep_versions': 21})
+        self.assertEqual(len(self.client.get('/api/v1/settings').json()['model_prices']), 2)
+        got = row(put('anthropic:claude-opus-5-5', None), 'anthropic:claude-opus-5-5')
+        self.assertEqual((got['price_source'], got['usd_per_paper']), ('catalog', 0.32))
+        self.assertEqual(row(put('openai:gpt-test-1', None), 'openai:gpt-test-1')['usd_per_paper'], None)
+        self.assertEqual(put('openai:nope', {'input': 1, 'output': 1}).status_code, 404)
+        for bad in ({'input': -1, 'output': 1}, {'input': 1}, {'input': 'x', 'output': 1}):
+            self.assertEqual(put('openai:gpt-test-1', bad).status_code, 400, bad)
+
     def test_own_server(self):   # AC-K08
         self.fake.empty_server = True
         r = self.add('server', SERVER, url=self.fake.server_url() + '/')

@@ -12,7 +12,7 @@
   tiers}`; `tiers` are those it can run now. `job` is null, or the running or last job: `{set, name, running, stopping, total, done, paper, tier,
   failed: {paper: reason}, started_at, ended_at, problem}`.
 - **`POST /parsing-jobs`** (OP-P05) `{set, name, tier?, papers?}` → 202 `{job}`. Makes the run, or adds to one the tool made.
-  `tier` is `flash`, `basic`, `standard` or `advanced`; without it, the run's own, or `advanced` for a new run.
+  `tier` is `flash`, `basic`, `standard` or `advanced`; without it, the run's own, or the one of Settings for a new run.
   Without `papers`, every PDF of the set that has no folder in the run.
 - **`POST /parsing-jobs/stop`** (OP-P06) → `{job}`.
 - **`GET /parsing-sets/{set}`** (OP-P08) → `{set, papers: [{paper, title}]}`, the PDFs that can be parsed, in number order.

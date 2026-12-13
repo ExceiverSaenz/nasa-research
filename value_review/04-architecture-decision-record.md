@@ -1468,3 +1468,29 @@ part to change is in the text exactly once, and the browser checks it again when
 - Without an enabled model and a key the assistants are closed and say why; the patterns' quick actions still write a rule.
 - The conversation is not stored: leaving the page ends it. The versions of the prompt and of the rule are the record.
 - The reviewed values of a feature are sent to the provider when the expert asks for a rule, as in Apply.
+
+## ADR-046 · The expert types the prices, and the fixed lists and defaults are settings
+
+**Status** · Accepted (the user asked for both)
+**Date** · 2026-12-12
+**Reference** · BR-K08, AC-K11, OP-K07, BR-T08, AC-T13, AC-T14; extends ADR-022 and ADR-029; closes OQ-X01
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| The expert types a price per model, over the bundled catalog (chosen) | Works for any provider and any new price, without a new version of the tool | The expert must keep it up to date |
+| Add OpenAI prices to the catalog | Nothing to type | They go out of date with the tool, and need a reliable source |
+| Read the prices from the provider's page | Up to date | No provider gives them with its models; reading a page breaks |
+
+### Decision and rationale
+
+Only the catalog had prices, so with a model of OpenAI there was no estimate and the monthly limit of a key never
+counted anything. The price is read when a call ends, where its spending is recorded. The quick reasons, the suggested
+units, and the tier and time limit of parsing were written in the code; they are the expert's to choose and change nothing
+already saved, so they are lists and values in Settings.
+
+### Consequences
+
+- What was spent before a price was typed is not counted: only the dollars of each month are kept, not the tokens.
+- A price is one for input and one for output. Discounts for cached text or batches are not taken into account.

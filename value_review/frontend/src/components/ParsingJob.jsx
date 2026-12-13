@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { TIERS, deleteText, firstTier, jobText, newRunName, parserOf, serviceText } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import { Dialog } from './Dialogs.jsx';
+import { useSettings } from './useProfile.js';
 
 const EVERY = 2000, WAITING = 4000;   // ms between looks: while a paper is being parsed, and until the service can run every tier
 
@@ -120,7 +121,8 @@ export function NewParsingDialog({ runs, service, onClose, onStarted }) {
   const [set, setSet] = useState('');
   const [name, setName] = useState('');
   const [picked, setPicked] = useState(null);
-  const tier = picked || firstTier(service);   // the default follows what can run, until the expert picks one
+  const settings = useSettings();
+  const tier = picked || firstTier(service, settings && settings.parsing.tier);   // the default follows Settings and what can run, until the expert picks one
   const [papers, setPapers] = useState(null);
   const [chosen, setChosen] = useState(new Set());
   const [typed, setTyped] = useState(false);

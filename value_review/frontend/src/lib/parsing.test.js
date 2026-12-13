@@ -42,6 +42,8 @@ test('parsing: the job and the service in one line', () => {
   const small = { ...service, device: 'RTX', tiers: ['flash', 'basic'] };
   assert.equal(serviceText(small), 'MinerU 4.0.12 is ready on RTX. Advanced and Standard cannot run now: the language model they need is not running.');
   assert.equal(firstTier(small), 'basic');
+  assert.equal(firstTier(service, 'basic'), 'basic');   // the one of Settings
+  assert.equal(firstTier(small, 'standard'), 'basic');   // it cannot run now
   assert.match(serviceText({ configured: false }), /No MinerU service is set/);
   assert.match(serviceText({ configured: true, ready: false }), /not answering/);
 });

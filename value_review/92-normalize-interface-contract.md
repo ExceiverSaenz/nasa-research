@@ -23,6 +23,7 @@
 | OP-N08 | `GET /<sid>/features/<fid>/values` | `{field_id, label, unit, rule_version, output_fields, not_normalized, reasons, cases: [{case, n, flagged, validated, values: [{id, paper, record_labels, reviewed, case, fields, unit, display, flag, note, status, reason, by, validated_at, rule_version, model, at, version_n, outdated}]}]}` | 404 |
 | OP-N09 | `PATCH /<sid>/values/<vid>` `{status, reason?, fields?, display?}`; `POST /<sid>/features/<fid>/accept-case` `{case}` → `{accepted}` | The value as in OP-N08 | 404 `value_not_found`; 409 `value_outdated`, `not_normalized`; 422 `reason_required`, `fields_required` |
 | OP-N10 | `GET /<sid>/results`; `GET /<sid>/results.csv` | `{columns [{id, label, unit, kind norm\|kept\|calc, fields?}], rows [{paper, record, cells [{value, status ok\|pending\|outdated\|rejected\|empty\|calc}]}], left_out {to_validate, not_normalized, outdated, rejected}, coverage}`; the CSV `normalized-<sid>.csv`, without the columns that are empty in every row | 404 |
+| OP-N11 | `GET /<sid>/copy-rules` | `{extractions: [{sid, name, set, rules: [{field_id, label, unit, from_label, from_unit, from_version, version, same, rule}]}]}`: the rules that could be copied here (BR-N11). `version` is the current one here (0: none) and `rule` is the body of OP-N03, which saves each copy | 404 |
 
 ## The model request (BR-N06)
 

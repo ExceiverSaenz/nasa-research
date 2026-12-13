@@ -10,11 +10,11 @@ import AppHeader from './AppHeader.jsx';
 import ImportDialog from './ImportDialog.jsx';
 import SchemaHistory from './SchemaHistory.jsx';
 import { RENAME_KEY, SchemaDialog } from './SchemaList.jsx';
+import { useSettings } from './useProfile.js';
 
 const AUTOSAVE_MS = 800;
 const TYPE_ORDER = [['text', 'Text'], ['number', 'Number'], ['category', 'Category'], ['calculated', 'Calculated']];
 const TYPE_LABEL = Object.fromEntries(TYPE_ORDER);
-const UNITS = ['MPa', '%', 'mm', '°C', 'h', '1/s', 'dpa', 'µm'];
 const OPS = ['÷', '×', '+', '−'];
 const COLS = 'minmax(200px, 1.4fr) 110px minmax(150px, 1.2fr) 120px';
 
@@ -474,6 +474,7 @@ export default function SchemaEditor({ schemaId }) {
 
 function FieldPanel({ content, at, dup, problems, change, moreOpen, setMoreOpen, newVal, setNewVal, onDuplicate, onDelete }) {
   const f = at.field;
+  const units = (useSettings() || { schema_units: [] }).schema_units;   // BR-T08
   const set = (patch) => change(updateField(content, f.field_id, patch));
   const numbers = content.groups.flatMap((g) => g.fields).filter((x) => x.field_id !== f.field_id && x.type === 'number');
   const nameOf = (id) => (numbers.find((x) => x.field_id === id) || {}).name || '';
@@ -526,7 +527,7 @@ function FieldPanel({ content, at, dup, problems, change, moreOpen, setMoreOpen,
             <label htmlFor="funit" style={{ fontWeight: 600 }}>Unit</label>
             <input id="funit" className="sc-in c-mono" value={f.unit} maxLength={40} onChange={(e) => set({ unit: e.target.value })} placeholder="For example MPa" />
             {!f.unit.trim() && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {UNITS.map((u) => <button key={u} type="button" className="sc-unit" onClick={() => set({ unit: u })}>{u}</button>)}</div>}
+              {units.map((u) => <button key={u} type="button" className="sc-unit" onClick={() => set({ unit: u })}>{u}</button>)}</div>}
           </div>
         )}
         {f.type === 'category' && (

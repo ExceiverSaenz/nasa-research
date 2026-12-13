@@ -91,7 +91,7 @@ export function paperStatus(p) {
 export function estimateText(e) {
   if (!e || !e.papers) return '—';
   const time = `about ${Math.max(1, e.minutes)} min`;
-  return e.usd == null ? `${time} · cost unknown (no price for this model)` : `about $${e.usd.toFixed(2)} · ${time}`;
+  return e.usd == null ? `${time} · cost unknown (set this model’s price in Settings)` : `about $${e.usd.toFixed(2)} · ${time}`;
 }
 
 export function actualText(actual, estimate) {

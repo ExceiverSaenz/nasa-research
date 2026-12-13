@@ -11,14 +11,14 @@ import threading
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from .. import schema_xlsx, schemas
 from ..domain.materialize import counts as count_values, values as materialize
@@ -39,7 +39,7 @@ from .extraction.runs import Context as ExtractionContext
 from .keys import install_keys
 from .normalize import NormalizeContext, install_normalize
 from .parsing import install_parsing
-from .parsing_jobs import install_parsing_jobs
+from .parsing_jobs import TIERS, install_parsing_jobs
 from .config import Config
 from .errors import ApiError, body, install
 from .library import WIDTH_DEFAULT, Library
@@ -81,6 +81,19 @@ class ExtractionSettings(BaseModel):
     warn_usd: float = Field(ge=0, le=100000)
 
 
+class ParsingSettings(BaseModel):
+    """What a new parsing run starts with (BR-T08)."""
+    model_config = ConfigDict(extra='forbid')
+    tier: Literal[TIERS]
+    minutes: int = Field(ge=1, le=600)
+
+
+def texts(longest):
+    """A list of short texts to offer: trimmed, without empty or repeated ones."""
+    tidy = BeforeValidator(lambda v: list(dict.fromkeys(x.strip() for x in v if x.strip())) if isinstance(v, list) and all(isinstance(x, str) for x in v) else v)
+    return Annotated[list[Annotated[str, Field(max_length=longest)]], Field(max_length=20), tidy]
+
+
 class Settings(BaseModel):
     """OP-10 extended by OP-T01 (42-settings-interface-contract.md). Every field is optional: left out = unchanged."""
     model_config = ConfigDict(extra='forbid')
@@ -95,6 +108,11 @@ class Settings(BaseModel):
     keep_schema_versions: int | None = Field(default=None, ge=1, le=200)   # OP-S12
     keep_rule_versions: int | None = Field(default=None, ge=1, le=200)
     extraction: ExtractionSettings | None = None
+    parsing: ParsingSettings | None = None
+    reject_reasons: texts(120) | None = None
+    unsure_reasons: texts(120) | None = None
+    normalize_reasons: texts(120) | None = None
+    schema_units: texts(40) | None = None
     # The folder pairs (LLM results + their PDFs) and the one Papers shows. Left out = unchanged.
     sources: list[SourceIn] | None = Field(default=None, max_length=50)
     active_source: str | None = Field(default=None, max_length=40)
@@ -898,7 +916,7 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
             return read_schema_version(sid, n)['content'], f'Restored from v{n}', False
         return new_schema_version(sid, request, response, content_for)
 
-    # --- API keys and models: OP-K01 to OP-K06 (52-models-keys-interface-contract.md) -------------
+    # --- API keys and models: OP-K01 to OP-K07 (52-models-keys-interface-contract.md) -------------
     def save_settings_patch(patch):
         current = settings_now()
         save({**{k: current[k] for k in (*SETTINGS_DEFAULTS, 'sources', 'active_source')}, **patch})
@@ -910,7 +928,7 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
 
     # --- Parsing: what parsed/ holds, and making a run (102-parsing-interface-contract.md, 104-parse-interface-contract.md)
     install_parsing(app, config)
-    install_parsing_jobs(app, config, clock, lambda set_name, name: app.state.extraction.reading(set_name, name))
+    install_parsing_jobs(app, config, settings_now, clock, lambda set_name, name: app.state.extraction.reading(set_name, name))
 
     # --- Extraction (72-extraction-interface-contract.md) ------------------------------------------
     extraction = ExtractionContext(config=config, settings_now=settings_now, clock=clock,

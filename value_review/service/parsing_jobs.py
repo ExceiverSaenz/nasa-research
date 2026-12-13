@@ -29,9 +29,7 @@ MAX_NAME = 80
 BAD_NAME = re.compile(r'[<>:"|?*\x00-\x1f]|[. ]$')   # Windows cannot hold these names
 IMAGE = re.compile(r'images/[A-Za-z0-9_-][A-Za-z0-9._-]{0,150}')
 MAX_UNPACKED = 500 * 1024 * 1024
-MINUTES_PER_PAPER = 60   # a long book on a computer without a GPU
 TIERS = ('flash', 'basic', 'standard', 'advanced')   # MinerU 4, from the fastest to the most careful; a run's `variant`
-DEFAULT_TIER = 'advanced'
 
 
 class ParseError(Exception):
@@ -120,12 +118,12 @@ class Service:
                 pass
         return out
 
-    def parse(self, pdf, tier):
+    def parse(self, pdf, tier, minutes):
         try:
             answer = self.client().post(f'{self.url}/parse', params={'tier': tier}, content=pdf, headers={'Content-Type': 'application/pdf'},
-                                        timeout=httpx.Timeout(MINUTES_PER_PAPER * 60, connect=10))
+                                        timeout=httpx.Timeout(minutes * 60, connect=10))
         except httpx.TimeoutException:
-            raise ParseError(f'MinerU did not finish this paper in {MINUTES_PER_PAPER} minutes.') from None
+            raise ParseError(f'MinerU did not finish this paper in {minutes} {"minute" if minutes == 1 else "minutes"}. The limit is in Settings.') from None
         except httpx.HTTPError:
             raise ParseError('The MinerU service stopped answering.', stops=True) from None
         if answer.status_code != 200:
@@ -141,14 +139,14 @@ class ParseIn(BaseModel):
     model_config = ConfigDict(extra='forbid', populate_by_name=True)
     set_name: str = Field(alias='set')
     name: str
-    tier: Literal[TIERS] | None = None   # None: the run's own, or DEFAULT_TIER for a new run
+    tier: Literal[TIERS] | None = None   # None: the run's own, or the one of Settings for a new run
     papers: list[str] | None = Field(default=None, min_length=1, max_length=5000)   # None: every PDF of the set not in the run
 
 
 class Jobs:
     """One job at a time, because MinerU parses one paper at a time. Its progress is kept in memory only."""
-    def __init__(self, config, clock, service, reading):
-        self.config, self.clock, self.service, self.reading = config, clock, service, reading
+    def __init__(self, config, settings_now, clock, service, reading):
+        self.config, self.settings_now, self.clock, self.service, self.reading = config, settings_now, clock, service, reading
         self.lock = threading.Lock()
         self.job, self.thread = None, None
 
@@ -181,7 +179,7 @@ class Jobs:
             made = parsing._object(taken / 'run.json') if taken else {}
             if taken and any(made.get(k) != parser[k] for k in ('parser', 'version')):
                 raise ApiError(409, 'other_version', f'This run was made with MinerU {made.get("version")}, and the service has {parser["version"]}. Make a new run.')
-            tier = made.get('variant') if taken else body.tier or DEFAULT_TIER
+            tier = made.get('variant') if taken else body.tier or self.settings_now()['parsing']['tier']
             if body.tier not in (None, tier):
                 raise ApiError(409, 'other_tier', f'This run was made with the tier {tier}. Make a new run for {body.tier}.')
             if tier not in parser['tiers']:
@@ -249,7 +247,7 @@ class Jobs:
                     pdf = (Path(self.config.workspace) / PAPERS / self.job['set'] / f'{paper}.pdf').read_bytes()
                     if len(pdf) > MAX_PDF_BYTES:
                         raise ParseError('The PDF is too large.')
-                    write_paper(folder, paper, pdf, self.service.parse(pdf, parser['variant']), parser, self.clock())
+                    write_paper(folder, paper, pdf, self.service.parse(pdf, parser['variant'], self.settings_now()['parsing']['minutes']), parser, self.clock())
                 except (ParseError, StorageError, OSError) as error:
                     message = str(error) if isinstance(error, ParseError) else f'Could not read or write its files: {getattr(error, "strerror", None) or type(error).__name__}.'
                     if getattr(error, 'stops', False):
@@ -266,10 +264,10 @@ class Jobs:
             self._update(running=False, paper=None, ended_at=self.clock(), problem=problem)
 
 
-def install_parsing_jobs(app, config, clock, reading):
+def install_parsing_jobs(app, config, settings_now, clock, reading):
     """GET /parsing-jobs, POST /parsing-jobs, POST /parsing-jobs/stop, GET /parsing-sets/{set} and DELETE /parsing/{set}/{run}.
     ``reading(set, run)``: a context with the names of the extractions that are reading a parsing run; none starts inside it."""
-    jobs = Jobs(config, clock, Service(os.environ.get('VALUE_REVIEW_PARSER_URL')), reading)
+    jobs = Jobs(config, settings_now, clock, Service(os.environ.get('VALUE_REVIEW_PARSER_URL')), reading)
 
     @app.get('/api/v1/parsing-jobs')
     def get_job():

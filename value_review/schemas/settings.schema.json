@@ -29,6 +29,34 @@
     "models_enabled": { "type": "array", "maxItems": 500, "items": { "type": "string", "pattern": "^(anthropic|openai|google|server):.{1,200}$" }, "description": "Models a run can choose (OP-K06)." },
     "default_model": { "type": ["string", "null"], "maxLength": 210 },
     "manual_models": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": "Own-server models added by name." },
+    "model_prices": {
+      "type": "object",
+      "maxProperties": 500,
+      "propertyNames": { "pattern": "^(anthropic|openai|google|server):.{1,200}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["input", "output"],
+        "properties": {
+          "input": { "type": "number", "minimum": 0, "maximum": 100000 },
+          "output": { "type": "number", "minimum": 0, "maximum": 100000 }
+        }
+      },
+      "description": "Dollars per million tokens typed by the expert (OP-K07); they win over the catalog's."
+    },
+    "parsing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "minutes"],
+      "properties": {
+        "tier": { "enum": ["flash", "basic", "standard", "advanced"], "description": "What a new parsing run starts with, when the service can run it." },
+        "minutes": { "type": "integer", "minimum": 1, "maximum": 600, "description": "Time limit per paper." }
+      }
+    },
+    "reject_reasons": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "Offered in Review when a value is rejected (BR-T08)." },
+    "unsure_reasons": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "Offered in Review when a value is marked as unsure." },
+    "normalize_reasons": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "Offered in Normalize when a value is rejected." },
+    "schema_units": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 40 }, "description": "Units suggested for a number in Schema." },
     "sources": { "type": "array", "maxItems": 50, "description": "Folder pairs (ADR-014); checked by the service, see 03-interface-contract.md OP-10." },
     "active_source": { "type": "string", "maxLength": 40 }
   }

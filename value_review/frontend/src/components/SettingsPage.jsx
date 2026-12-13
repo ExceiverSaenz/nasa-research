@@ -4,23 +4,30 @@ import WorkspaceTab from './WorkspaceTab.jsx';
 import { loadSettings, refreshProfile } from './useProfile.js';
 import { api } from '../lib/api.js';
 import { initialsOf } from '../lib/prefs.js';
+import { TIERS } from '../lib/parsing.js';
 import { settingsHash } from '../lib/routes.js';
 import { KINDS, PROVIDERS } from '../data/sampleSettings.js';
 
 const TABS = [['profile', 'Profile'], ['workspace', 'Workspace'], ['models', 'Models and API keys'], ['system-prompt', 'System prompt'],
   ['extraction', 'Extraction'], ['review', 'Review and export']];
-const RANGES = { par: [1, 10, 'Between 1 and 10.'], retries: [0, 5, 'Between 0 and 5.'], timeout: [1, 60, 'Between 1 and 60 minutes.'],
+const RANGES = { par: [1, 10, 'Between 1 and 10.'], retries: [0, 5, 'Between 0 and 5.'], timeout: [1, 60, 'Between 1 and 60 minutes.'], parseMin: [1, 600, 'Between 1 and 600 minutes.'],
   warn: [0, 100000, 'A number of dollars, 0 or more.'], vSchema: [1, 200, 'Between 1 and 200.'], vPaper: [1, 200, 'Between 1 and 200.'], vRule: [1, 200, 'Between 1 and 200.'] };
 const HINTS = { par: 'More papers at once is faster but can hit the provider’s rate limits.', retries: 'Each retry is paid like a new attempt.',
   timeout: 'A paper that takes longer is marked as failed.', warn: 'Shown before you launch a run. Use 0 to never warn.',
+  parseMin: 'A long book without a GPU can need an hour. A paper that takes longer is marked as failed.',
   vSchema: 'Kept for each schema: view, compare and restore.', vPaper: 'Each submit in Review saves a version.', vRule: 'Each saved rule in Normalize is a version of its feature.' };
 const SYS_KIND = { ext: 'extraction', norm: 'normalization' };   // the service's names (OP-T02)
 const dateOf = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// Lists of short texts, one per line in their box (BR-T08).
+const LISTS = { reject: ['reject_reasons', 120], unsure: ['unsure_reasons', 120], norm: ['normalize_reasons', 120], units: ['schema_units', 40] };
+const linesOf = (text) => [...new Set(text.split('\n').map((x) => x.trim()).filter(Boolean))];
 
 const USERNAME = /^[a-z0-9._-]{1,40}$/;
 const fromSettings = (s) => ({
   user: s.username, display: s.reviewer_name, initials: s.initials || initialsOf(s.reviewer_name), 
   par: String(s.extraction.parallel), retries: String(s.extraction.retries), timeout: String(s.extraction.minutes), warn: String(s.extraction.warn_usd),
+  tier: s.parsing.tier, parseMin: String(s.parsing.minutes), ...Object.fromEntries(Object.entries(LISTS).map(([k, [name]]) => [k, s[name].join('\n')])),
   autosave: String(s.autosave_seconds), delim: s.csv_delimiter, enc: s.csv_encoding,
   vSchema: String(s.keep_schema_versions), vPaper: String(s.keep_versions), vRule: String(s.keep_rule_versions),
 });
@@ -43,6 +50,7 @@ export default function SettingsPage({ tab = 'profile' }) {
   const [confirm, setConfirm] = useState('');
   const [keyBusy, setKeyBusy] = useState(false);
   const [newModel, setNewModel] = useState('');
+  const [price, setPrice] = useState(null);     // the price form: {id, input, output}
   const modelSaves = useRef({ last: 0, queue: Promise.resolve() });   // ticks are saved one after another
   const loadKeys = () => Promise.all([api.keys(), api.models()]).then(([k, m]) => { setKeys(k); setModels(m.models); });
   // System prompts (service)
@@ -78,6 +86,11 @@ export default function SettingsPage({ tab = 'profile' }) {
     const ok = String(v).trim() !== '' && !Number.isNaN(n) && n >= lo && n <= hi && (k === 'warn' || Number.isInteger(n));
     bad[k] = !ok; msg[k] = ok ? HINTS[k] : text;
   });
+  Object.entries(LISTS).forEach(([k, [, longest]]) => {
+    const lines = linesOf(f[k]);
+    msg[k] = lines.length > 20 ? 'At most 20.' : lines.some((x) => x.length > longest) ? `At most ${longest} characters each.` : '';
+    bad[k] = !!msg[k];
+  });
   const dirty = (ks) => ks.some((k) => f[k] !== saved[k]);
   const off = (ks, extra = false) => !dirty(ks) || ks.some((k) => bad[k]) || extra;
 
@@ -97,18 +110,22 @@ export default function SettingsPage({ tab = 'profile' }) {
     setSaved((x) => ({ ...x, user: f.user.trim(), display: f.display.trim(), initials: f.initials.trim() }));
     setToast(`Profile saved. New versions are marked as modified by “${f.display.trim()}”.`);
   });
-  const reviewKeys = ['autosave', 'delim', 'enc', 'vSchema', 'vPaper', 'vRule'];
+  const reviewKeys = ['autosave', 'delim', 'enc', 'vSchema', 'vPaper', 'vRule', ...Object.keys(LISTS)];
   const saveReview = () => run(async () => {
     await putServer({ autosave_seconds: Number(f.autosave), csv_delimiter: f.delim, csv_encoding: f.enc,
-      keep_schema_versions: Number(f.vSchema), keep_versions: Number(f.vPaper), keep_rule_versions: Number(f.vRule) });
-    setSaved((x) => ({ ...x, ...Object.fromEntries(reviewKeys.map((k) => [k, f[k]])) }));
+      keep_schema_versions: Number(f.vSchema), keep_versions: Number(f.vPaper), keep_rule_versions: Number(f.vRule),
+      ...Object.fromEntries(Object.entries(LISTS).map(([k, [name]]) => [name, linesOf(f[k])])) });
+    const tidy = Object.fromEntries(Object.keys(LISTS).map((k) => [k, linesOf(f[k]).join('\n')]));   // as they were saved
+    setF((x) => ({ ...x, ...tidy }));
+    setSaved((x) => ({ ...x, ...Object.fromEntries(reviewKeys.map((k) => [k, f[k]])), ...tidy }));
     setToast('Saved. Review and the downloads use these settings.');
   });
-  const extKeys = ['par', 'retries', 'timeout', 'warn'];
+  const extKeys = ['par', 'retries', 'timeout', 'warn', 'tier', 'parseMin'];
   const saveExtraction = () => run(async () => {
-    await putServer({ extraction: { parallel: Number(f.par), retries: Number(f.retries), minutes: Number(f.timeout), warn_usd: Number(f.warn) } });
+    await putServer({ extraction: { parallel: Number(f.par), retries: Number(f.retries), minutes: Number(f.timeout), warn_usd: Number(f.warn) },
+      parsing: { tier: f.tier, minutes: Number(f.parseMin) } });
     setSaved((x) => ({ ...x, ...Object.fromEntries(extKeys.map((k) => [k, f[k]])) }));
-    setToast('Extraction settings saved. They apply to the next run you launch.');
+    setToast('Saved. They apply to the next run you launch and the next papers you parse.');
   });
   const low = (k) => Number(f[k]) < Number(saved[k]) && !bad[k];
 
@@ -118,6 +135,14 @@ export default function SettingsPage({ tab = 'profile' }) {
       <input id={id} type="number" {...attrs} value={f[k]} onChange={(e) => set(k, e.target.value)} aria-invalid={bad[k]} aria-describedby={`${id}-h`}
         className="st-input" style={bad[k] ? { borderColor: '#B42318' } : undefined} />
       <span id={`${id}-h`} style={{ fontSize: 13, color: bad[k] ? '#B42318' : '#4A5568' }}>{msg[k]}</span>
+    </div>
+  );
+  const listField = (k, id, label) => (
+    <div className="st-field">
+      <label htmlFor={id} style={{ fontWeight: 600 }}>{label}</label>
+      <textarea id={id} rows={Math.min(8, Math.max(3, f[k].split('\n').length))} className="st-textarea" value={f[k]} onChange={(e) => set(k, e.target.value)}
+        aria-invalid={bad[k]} aria-describedby={bad[k] ? `${id}-h` : undefined} style={bad[k] ? { borderColor: '#B42318' } : undefined} />
+      {bad[k] && <span id={`${id}-h`} style={{ fontSize: 13, color: '#B42318' }}>{msg[k]}</span>}
     </div>
   );
   const saveBtn = (disabled, onClick, label = 'Save') => <button type="button" className="st-save" disabled={disabled} onClick={onClick}>{label}</button>;
@@ -167,6 +192,17 @@ export default function SettingsPage({ tab = 'profile' }) {
     if (!was && !d) d = id;
     putModels(en, d);
   };
+  const savePrice = (id, value) => {
+    setError(''); setToast('');
+    // after the ticks on their way, so that no older answer is shown over this one
+    const saves = modelSaves.current, n = ++saves.last;
+    saves.queue = saves.queue.then(() => api.saveModelPrice(id, value)).then((r) => {
+      if (n === saves.last) setModels(r.models);
+      setPrice(null);
+      setToast(value ? 'Price saved. Estimates, the spending of the key and its monthly limit use it from now on.' : 'Price removed.');
+    }).catch((e) => setError(e.message));
+  };
+  const priceOk = (v) => String(v).trim() !== '' && Number(v) >= 0 && Number(v) <= 100000;
   const addModel = () => {
     const n = newModel.trim(), id = `server:${n}`;
     putModels(enabledIds().concat([id]), defaultId() || id, manualNames().concat([n]), () => { setNewModel(''); setToast('Model added.'); });
@@ -321,17 +357,40 @@ export default function SettingsPage({ tab = 'profile' }) {
               <h2 className="st-h2">Models for Extraction</h2>
               <span className="st-muted">The models you tick are the ones a run can choose in its Setup. A model needs a working key from its provider. The default is what a new run starts with.</span>
             </div>
-            <div className="st-mgrid st-mhead"><span>Use</span><span>Model</span><span>Provider</span><span>About per paper</span><span>Default</span></div>
+            <div className="st-mgrid st-mhead"><span>Use</span><span>Model</span><span>Provider</span><span>Price per million tokens</span><span>About per paper</span><span>Default</span></div>
             {(models || []).map((m) => {
               const pn = PROVIDERS.find((p) => p.id === m.provider).name;
               const why = hasKey(m.provider) ? `${m.note} · not listed by your ${pn} key` : `${m.note} · needs a ${pn} key`;
               return (
-                <div key={m.id} className="st-mgrid" style={{ minHeight: 52, alignItems: 'center', borderBottom: '1px solid #EEF1F5', opacity: m.available ? 1 : 0.55 }}>
+                <div key={m.id} style={{ borderBottom: '1px solid #EEF1F5', opacity: m.available ? 1 : 0.55 }}>
+                <div className="st-mgrid" style={{ minHeight: 52, alignItems: 'center' }}>
                   <input type="checkbox" aria-label={`Use ${m.name}`} checked={m.enabled} disabled={!m.available} onChange={() => toggleModel(m.id)} style={{ width: 18, height: 18, accentColor: '#0B3D91' }} />
                   <span style={{ display: 'flex', flexDirection: 'column' }}><span style={{ fontWeight: 500 }}>{m.name}</span><span style={{ fontSize: 12, color: '#4A5568' }}>{m.available ? m.note : why}</span></span>
                   <span>{pn}</span>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 8px' }}>
+                    {m.usd_per_mtok && <span style={{ display: 'flex', flexDirection: 'column' }}><span className="c-mono">${m.usd_per_mtok.input} in · ${m.usd_per_mtok.output} out</span>
+                      {m.price_source === 'settings' && <span style={{ fontSize: 12, color: '#4A5568' }}>Typed here</span>}</span>}
+                    <button type="button" className="st-linkbtn" aria-label={`${m.usd_per_mtok ? 'Change' : 'Set'} the price of ${m.name}`} aria-expanded={!!price && price.id === m.id}
+                      onClick={() => setPrice(price && price.id === m.id ? null : { id: m.id, input: m.usd_per_mtok ? String(m.usd_per_mtok.input) : '', output: m.usd_per_mtok ? String(m.usd_per_mtok.output) : '' })}>{m.usd_per_mtok ? 'Change' : 'Set price'}</button>
+                  </span>
                   <span className="c-mono">{m.usd_per_paper == null ? '—' : `$${m.usd_per_paper.toFixed(2)}`}</span>
                   <span><input type="radio" name="dm" aria-label={`Default model ${m.name}`} checked={m.default} disabled={!m.enabled} onChange={() => putModels(enabledIds(), m.id)} style={{ width: 18, height: 18, accentColor: '#0B3D91' }} /></span>
+                </div>
+                {price && price.id === m.id && (
+                  <form role="group" aria-label={`Price of ${m.name}`} style={{ margin: '0 24px 14px', border: '1px solid #0B3D91', borderRadius: 6, background: '#F2F6FC', padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+                    onSubmit={(e) => { e.preventDefault(); if (priceOk(price.input) && priceOk(price.output)) savePrice(m.id, { input: Number(price.input), output: Number(price.output) }); }}>
+                    <span className="st-muted">Dollars per million tokens, as on the provider’s price page. What was already spent is not counted again.</span>
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                      {[['input', 'Input ($)'], ['output', 'Output ($)']].map(([k, label]) => (
+                        <div key={k} className="st-field" style={{ flex: '0 1 140px', minWidth: 0, gap: 4 }}><label htmlFor={`mp-${k}`} className="st-small">{label}</label>
+                          <input id={`mp-${k}`} type="number" min="0" max="100000" step="any" autoFocus={k === 'input'} className="st-input" value={price[k]} onChange={(e) => setPrice({ ...price, [k]: e.target.value })} /></div>
+                      ))}
+                      <button type="submit" className="st-save" disabled={!priceOk(price.input) || !priceOk(price.output)}>Save price</button>
+                      {m.price_source === 'settings' && <button type="button" className="st-plain" style={{ height: 44 }} onClick={() => savePrice(m.id, null)}>{m.catalog_price ? `Back to $${m.catalog_price.input} in · $${m.catalog_price.output} out` : 'Remove price'}</button>}
+                      <button type="button" className="st-plain" style={{ height: 44 }} onClick={() => setPrice(null)}>Cancel</button>
+                    </div>
+                  </form>
+                )}
                 </div>
               );
             })}
@@ -346,7 +405,7 @@ export default function SettingsPage({ tab = 'profile' }) {
               </div>
             )}
             {(hasKey('openai') || hasKey('google')) && <div style={{ padding: '12px 24px', fontSize: 13, color: '#4A5568' }}>The models of OpenAI and Google appear in this list too, read from the account when its key is tested.</div>}
-            <div style={{ padding: '12px 24px', fontSize: 13, color: '#4A5568' }}>The cost is an estimate from the pages of a typical paper.</div>
+            <div style={{ padding: '12px 24px', fontSize: 13, color: '#4A5568' }}>The cost per paper is an estimate from the pages of a typical paper. Without a price there is no estimate, and the monthly limit of a key cannot count what that model spends.</div>
           </section>
         </>}
 
@@ -408,6 +467,16 @@ export default function SettingsPage({ tab = 'profile' }) {
             {numField('retries', 'xr', 'Retries when a paper fails', { min: 0, max: 5 })}
             {numField('timeout', 'xt', 'Time limit per paper (minutes)', { min: 1, max: 60 })}
             {numField('warn', 'xw', 'Warn before a run costing more than ($)', { min: 0 })}
+            <div style={{ height: 1, background: '#E3E8EF' }} />
+            <div><h2 className="st-h2">Parsing</h2><span className="st-muted">What New parsing starts with. You can choose another tier for each run.</span></div>
+            <div className="st-field" style={{ maxWidth: 280 }}>
+              <label htmlFor="xq" style={{ fontWeight: 600 }}>Tier</label>
+              <select id="xq" className="st-input" value={f.tier} onChange={(e) => set('tier', e.target.value)} aria-describedby="xq-h">
+                {TIERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+              <span id="xq-h" style={{ fontSize: 13, color: '#4A5568' }}>When it cannot run, New parsing starts with the most careful one that can.</span>
+            </div>
+            {numField('parseMin', 'xm', 'Time limit per parsed paper (minutes)', { min: 1, max: 600 })}
             <div>{saveBtn(off(extKeys), saveExtraction)}</div>
           </section>
         )}
@@ -422,6 +491,12 @@ export default function SettingsPage({ tab = 'profile' }) {
               </select>
               <span id="ra-h" style={{ fontSize: 13, color: '#4A5568' }}>Submitting is always manual.</span>
             </div>
+            <div style={{ height: 1, background: '#E3E8EF' }} />
+            <div><h2 className="st-h2">Quick reasons and units</h2><span className="st-muted">Offered as buttons, one per line. The expert can always type another one. What is already saved does not change.</span></div>
+            {listField('reject', 'lr1', 'Review: reasons to reject a value')}
+            {listField('unsure', 'lr2', 'Review: reasons to mark a value as unsure')}
+            {listField('norm', 'lr3', 'Normalize: reasons to reject a value')}
+            {listField('units', 'lr4', 'Schema: suggested units')}
             <div style={{ height: 1, background: '#E3E8EF' }} />
             <div><h2 className="st-h2">CSV export</h2><span className="st-muted">So the file opens correctly in your spreadsheet program.</span></div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>

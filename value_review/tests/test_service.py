@@ -234,11 +234,20 @@ class SettingsAndHealth(Base):  # OP-10, OP-11
                           'keep_rule_versions': 200, 'reviewer_name': 'Ana López', 'username': 'ana.lopez', 'initials': 'AL',
                           'extraction': {'parallel': 4, 'retries': 1, 'minutes': 20, 'warn_usd': 2.5}})
 
+    def test_the_lists_and_parsing(self):   # AC-T13, AC-T14, BR-T08
+        r = self.client.put('/api/v1/settings', json={'parsing': {'tier': 'basic', 'minutes': 90}, 'schema_units': [' MPa ', 'MPa', '', 'K'],
+                                                      'unsure_reasons': []})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([r.json()[k] for k in ('parsing', 'schema_units', 'unsure_reasons')], [{'tier': 'basic', 'minutes': 90}, ['MPa', 'K'], []])
+        self.assertEqual(r.json()['reject_reasons'], SETTINGS_DEFAULTS['reject_reasons'])
+
     def test_values_out_of_range_write_nothing(self):   # AC-T05, AC-T06, BR-T02
         for bad in ({'keep_versions': 201}, {'keep_rule_versions': 0}, {'autosave_seconds': 45}, {'csv_delimiter': '|'},
                     {'csv_encoding': 'latin1'}, {'username': 'Ana López'}, {'initials': 'A1'}, {'initials': 'ABCD'},
                     {'extraction': {'parallel': 11, 'retries': 1, 'minutes': 20, 'warn_usd': 2.5}},
-                    {'extraction': {'parallel': 4}}, {'autosave_minutes': 0}):
+                    {'extraction': {'parallel': 4}}, {'autosave_minutes': 0}, {'parsing': {'tier': 'best', 'minutes': 60}},
+                    {'parsing': {'tier': 'basic', 'minutes': 601}}, {'reject_reasons': ['x' * 121]}, {'schema_units': [str(i) for i in range(21)]},
+                    {'normalize_reasons': [1]}):
             r = self.client.put('/api/v1/settings', json=bad)
             self.assertEqual((r.status_code, r.json()['error']['code']), (400, 'invalid_request'), bad)
             self.assertTrue(r.json()['error']['details']['pointers'], bad)

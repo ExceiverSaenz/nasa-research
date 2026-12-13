@@ -274,6 +274,8 @@ passing.
 | AC-T07 to AC-T10 System prompts | `test_system_prompts.py` (8 tests); e2e "System prompt: …" (save, view, restore, a stale save, the other kind) | Covered |
 | AC-T11 Older files and browsers | service `test_older_files_and_clients`, `test_a_stored_value_out_of_range_is_ignored`; `canvas.test.js` `importPatch`; e2e "older browser settings are sent…" | Covered |
 | AC-T12 Disk errors | service `test_settings_that_cannot_be_saved`; `test_system_prompts.py` `test_disk_errors` | Covered |
+| AC-T13 Parsing defaults | service `test_the_lists_and_parsing`; `test_parsing_jobs.py` `test_the_tier_and_the_time_limit_of_settings`; `parsing.test.js`; e2e "parsing starts with the tier of Settings" | Covered |
+| AC-T14 Reasons and units | service `test_the_lists_and_parsing`; `test_normalize.py` `test_the_reasons_come_from_settings`; e2e "the reasons and the units of Settings…" (Review; the units only as stored) | Covered |
 | BR-T07 Autosave off | e2e "first workflow…" (Review shows "Autosave off"); the timer is not started when 0 | Covered (no timer check beyond the code) |
 
 Gaps: two browsers saving Settings at the same moment (last write wins, as before; System prompts use If-Match); the
@@ -295,6 +297,7 @@ no real key is used.
 | AC-K08 Own server | keys `test_own_server`; e2e "own server…" | Covered |
 | AC-K09 Owner-only file | keys `test_owner_only_file` (Linux only: runs in the Docker test stage, skipped on Windows) | Covered on Linux |
 | AC-K10 The page | e2e "first workflow…" (second browser; the key not in the page) | Covered |
+| AC-K11 Typed prices | keys `test_prices`; `test_normalize.py` `test_a_typed_price_counts_for_the_key`; e2e "a price typed in Settings…" | Covered |
 
 Gaps: the real providers are not called by any test (by hand only, with the user's own key); on Windows the file's
 permissions are those of the user profile folder.
@@ -376,6 +379,7 @@ Gaps: calculated fields are not computed (OQ-R01); the tablet layout's field not
 | AC-N11 results and CSV (no always-empty column) | `test_first_workflow`; `test_keep_as_is_exports_the_reviewed_value`; e2e boards | Covered |
 | AC-N12 try writes nothing | `test_try_writes_nothing` | Covered |
 | AC-N13 Review files untouched | `test_first_workflow` (digest before and after) | Covered |
+| AC-N14 Copy rules | `test_rules_of_another_extraction`; e2e "rules copied from another extraction…" | Covered |
 
 ## Parsing (100-parsing-specification.md)
 

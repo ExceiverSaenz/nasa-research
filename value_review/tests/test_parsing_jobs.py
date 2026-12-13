@@ -161,6 +161,13 @@ class Making(Base):
         self.assertEqual(self.fake.asked[-1], 'basic')
         self.assertEqual(json.loads((self.folder / '3' / 'manifest.json').read_text(encoding='utf-8'))['variant'], 'basic')
 
+    def test_the_tier_and_the_time_limit_of_settings(self):   # AC-T13
+        self.ws.put('/api/v1/settings', json={'parsing': {'tier': 'basic', 'minutes': 7}})
+        with mock.patch.object(parsing_jobs.Service, 'parse', autospec=True, side_effect=parsing_jobs.ParseError('no')) as parse:
+            self.assertEqual(self.start(papers=['2'])['tier'], 'basic')
+            self.finish()
+        self.assertEqual(parse.call_args.args[2:], ('basic', 7))
+
     def test_only_the_papers_chosen(self):   # AC-P21
         self.assertEqual(self.ws.get('/api/v1/parsing-sets/tensile').json()['papers'], [{'paper': n, 'title': None} for n in ('2', '3', '10')])
         self.assertEqual(self.ws.get('/api/v1/parsing-sets/other').status_code, 404)

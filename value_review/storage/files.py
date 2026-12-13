@@ -25,7 +25,14 @@ SETTINGS_DEFAULTS = {'reviewer_name': 'Expert reviewer', 'username': 'expert.rev
                      'keep_versions': 20, 'keep_schema_versions': 20, 'keep_rule_versions': 20,
                      'extraction': {'parallel': 3, 'retries': 2, 'minutes': 10, 'warn_usd': 5},
                      # OP-K06 (52-models-keys-interface-contract.md): written by PUT /models, not by PUT /settings
-                     'models_enabled': [], 'default_model': None, 'manual_models': []}
+                     'models_enabled': [], 'default_model': None, 'manual_models': [], 'model_prices': {},
+                     # BR-T08: what parsing starts with, and the texts offered in Review, Normalize and Schema
+                     'parsing': {'tier': 'advanced', 'minutes': 60},
+                     'reject_reasons': ['The value is wrong', 'It belongs to another record', 'It belongs to another column',
+                                        'The paper does not say this', 'The highlight points to the wrong place'],
+                     'unsure_reasons': ['Needs a second opinion', 'The value is hard to read', 'Not sure which record', 'Not sure which column'],
+                     'normalize_reasons': ['Wrong conversion', 'Value and uncertainty swapped', 'Should not be normalized', 'Wrong case for this value'],
+                     'schema_units': ['MPa', '%', 'mm', '°C', 'h', '1/s', 'dpa', 'µm']}
 
 
 def autosave_from_minutes(minutes):

@@ -8,14 +8,15 @@ export const STATE = {
 };
 
 const PARSERS = { mineru: 'MinerU', docling: 'Docling' };
-// The tiers of MinerU 4 (ADR-044), as New parsing offers them: the most careful one first, which is the default.
+// The tiers of MinerU 4 (ADR-044), as New parsing offers them: the most careful one first.
 export const TIERS = [
   ['advanced', 'Advanced', 'The most careful and the slowest. A language model also reads the page layout, and describes images and charts. Check any number it reads from a chart.'],
   ['standard', 'Standard', 'A language model reads formulas, scans and the tables that the text of the PDF does not give.'],
   ['basic', 'Basic', 'Small models only. Faster; tables with shared cells may come out wrong.'],
   ['flash', 'Flash', 'The fastest. Takes the text of the PDF as it is, for a quick look.'],
 ];
-export const firstTier = (service) => (TIERS.find(([id]) => service.tiers.includes(id)) || TIERS[0])[0];
+// The tier New parsing starts with: the one of Settings when the service can run it, else the most careful one it can run.
+export const firstTier = (service, wanted) => (service.tiers.includes(wanted) ? wanted : (TIERS.find(([id]) => service.tiers.includes(id)) || TIERS[0])[0]);
 
 export const parserOf = (run) => (run.parser ? [PARSERS[run.parser.toLowerCase()] || run.parser, run.variant].filter(Boolean).join(' · ') : 'Unknown parser');
 export const pathOf = (run) => `parsed\\${run.set}\\${run.name}\\`;

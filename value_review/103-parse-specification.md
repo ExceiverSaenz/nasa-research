@@ -29,7 +29,7 @@ extraction that reads the run can show where each quoted text is.
   the page as it is shown. A page without a text layer (a scan) has blocks without lines.
 - **BR-P14** · The PDFs go only to the MinerU service set by whoever installs the tool. MinerU is never imported by the
   review service.
-- **BR-P16** · The expert chooses the tier of a new run: Flash, Basic, Standard or Advanced. Advanced is the default. A run
+- **BR-P16** · The expert chooses the tier of a new run: Flash, Basic, Standard or Advanced. A new run starts with the tier of Settings, Advanced unless it was changed (BR-T08). A run
   keeps its tier, shown beside the parser, and papers added later use it.
 - **BR-P17** · A tier that cannot run now is shown as not available. When Advanced is not available, the most careful tier
   that is, is chosen in the dialog, where the expert sees it. The service never uses another tier than the one asked for.

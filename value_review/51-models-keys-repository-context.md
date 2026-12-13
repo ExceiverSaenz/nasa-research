@@ -6,7 +6,7 @@
 
 | Path or symbol | What to review |
 |---|---|
-| `service/keys.py` `install_keys` | Routes OP-K01 to OP-K06, key and URL checks, `tidy_models` (BR-K04) |
+| `service/keys.py` `install_keys` | Routes OP-K01 to OP-K07, key and URL checks, `tidy_models` (BR-K04) |
 | `service/providers.py` `list_models`, `PROVIDERS`, `base_url` | The only outbound requests (ADR-021); `VALUE_REVIEW_PROVIDER_URL_<PROVIDER>` for tests |
 | `service/model_catalog.json` | Known models and prices per million tokens (ADR-022) |
 | `storage/secrets.py` `SecretStore`, `public` | `annotations/secrets.json`: owner-only atomic writes; what the API may show |

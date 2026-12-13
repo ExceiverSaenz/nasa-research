@@ -33,6 +33,9 @@ System prompt version they used.
 - **BR-T06** · Every System prompt save is a new version; versions are never changed or deleted; restoring saves the
   old text as a new version; a save needs the current version number (If-Match).
 - **BR-T07** · Autosave "Off" means drafts are saved only by Save draft and when the tab closes.
+- **BR-T08** · The tier and the time limit that parsing starts with, the quick reasons of Review and Normalize, and the
+  units suggested in Schema are settings (ADR-046). They are only offered: another reason, unit or tier can always be
+  used, and what is already saved does not change. An empty list offers nothing.
 
 ## Acceptance criteria
 
@@ -50,6 +53,8 @@ System prompt version they used.
 | AC-T10 | v1, v2 | Restore v1 with If-Match "2" | v3 with v1's text and note "Restored from v1" |
 | AC-T11 | A stored `autosave_minutes` 5 and values in `vr-settings` | Open the app | `autosave_seconds` 300; the browser values the service still has at their default are sent once; the key is removed |
 | AC-T12 | Disk error | Any save | 500 `storage_error`; nothing changed |
+| AC-T13 | Extraction tab | Save the parsing tier Standard and 90 minutes | New parsing starts with Standard when the service can run it; each paper has 90 minutes |
+| AC-T14 | Review and export | Save two reasons and two units, with repeated and empty lines | Stored once each; Review, Normalize and Schema offer them; more than 20, or a text too long → nothing written |
 
 ## Constraints and references
 

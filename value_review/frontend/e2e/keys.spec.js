@@ -47,6 +47,25 @@ test('first workflow: add an OpenAI key, tick its models, choose the default, re
   expect((await server.api('/settings')).models_enabled).toEqual([]);
 });
 
+test('a price typed in Settings gives the cost of a model without one', async ({ page, server }) => {   // AC-K11
+  await server.api('/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'openai', key: OPENAI }) });
+  await page.goto('/#/settings/models');
+  const models = page.getByRole('region', { name: 'Models' });
+  await models.getByRole('button', { name: 'Set the price of gpt-test-1' }).click();
+  const form = models.getByRole('group', { name: 'Price of gpt-test-1' });
+  await form.getByLabel('Input ($)').fill('2');
+  await expect(form.getByRole('button', { name: 'Save price' })).toBeDisabled();
+  await form.getByLabel('Output ($)').fill('10');
+  await form.getByRole('button', { name: 'Save price' }).click();
+  await expect(page.getByRole('status')).toContainText('Price saved.');
+  await expect(models).toContainText('$2 in · $10 out');
+  await expect(models).toContainText('$0.16');
+  expect((await server.api('/settings')).model_prices).toEqual({ 'openai:gpt-test-1': { input: 2, output: 10 } });
+  await models.getByRole('button', { name: 'Change the price of gpt-test-1' }).click();
+  await form.getByRole('button', { name: 'Remove price' }).click();
+  await expect(models.getByRole('button', { name: 'Set the price of gpt-test-1' })).toBeVisible();
+});
+
 test('a key the provider refuses is not saved', async ({ page, server }) => {   // AC-K03
   await page.goto('/#/settings/models');
   const keys = page.getByRole('region', { name: 'API keys' });

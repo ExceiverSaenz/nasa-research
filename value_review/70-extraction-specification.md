@@ -91,7 +91,7 @@ papers before paying for the whole set, follows the run, and reviews the results
 | AC-X13 | A run finished | Read it | Estimate and actual cost and time; the key's spending increased |
 | AC-X14 | A run with a reviewed paper | Delete | 409; without, the run and its results folder are gone |
 | AC-X15 | A value whose quote is on its page | Results written | Evidence on that page with a box; a quote not found has no box |
-| AC-X16 | An OpenAI model | Estimate | Cost unknown, and the key's limit cannot be checked |
+| AC-X16 | A model without a price | Estimate | Cost unknown, and the key's limit cannot be checked |
 | AC-X17 | A new draft run | Look at the steps | Test and Launch are closed, Prompt is open; after saving a prompt Test opens; after a test Launch opens |
 | AC-X18 | A set with a parsing run, 1 of 3 papers ready | Choose it in Setup | Says which papers will not be extracted; only the ready one can be tested or launched |
 | AC-X19 | That run | Launch | The model gets the marked text and no PDF; `run.json` has `"input": "parsed/<run>"`; Parsing counts it in "Used by" |
@@ -112,7 +112,7 @@ papers before paying for the whole set, follows the run, and reviews the results
 
 ## Open questions
 
-- OQ-X01 · OpenAI prices in the catalog (needs a reliable source); until then their cost shows as unknown.
+- OQ-X01 · Closed: the expert types the price of a model that the catalog does not have (BR-K08). Until then its cost shows as unknown.
 - OQ-X02 · How many PDF pages fit one request per model; very long papers may fail with "The answer was cut off" or a
   provider refusal; a page-splitting path would come with it.
 - OQ-X03 · Paper titles: the model is not asked for the title, so Review shows "—" for runs made here.
