@@ -35,7 +35,7 @@ from . import workspace
 API = '/api/v1/normalize'
 SECONDS_PER_BATCH = 20   # the estimate's time per batch before any batch has been timed
 MAX_VALUES_SHOWN = 80    # different reviewed values the assistant sees, the most frequent first
-RULE_CONTENT = ('decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals')
+RULE_CONTENT = ('decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals', 'tidy')
 
 
 @dataclass
@@ -79,6 +79,7 @@ class RuleIn(BaseModel):
     follow_examples: bool = False
     examples: list[Example] = Field(default_factory=list, max_length=30)
     decimals: str = Field(default='paper', pattern='^(paper|1|0)$')
+    tidy: bool = False   # with Keep as is (BR-N12)
     note: str = Field(default='', max_length=200)
 
 
@@ -144,7 +145,7 @@ def rule_out(field, rule, n):
     if rule is None:
         return {'n': 0, 'decision': nz.default_decision(field) if field else 'none', 'text': '', 'context': '',
                 'output_fields': nz.default_output_fields(field) if field else [{'label': 'Value', 'on': True}],
-                'follow_examples': False, 'examples': [], 'decimals': 'paper', 'saved_at': None, 'saved_by': None, 'note': ''}
+                'follow_examples': False, 'examples': [], 'decimals': 'paper', 'tidy': False, 'saved_at': None, 'saved_by': None, 'note': ''}
     return {'n': n, **{k: rule[k] for k in (*RULE_CONTENT, 'saved_at', 'saved_by', 'note')}}
 
 
@@ -324,7 +325,7 @@ def install_normalize(app, ctx: NormalizeContext):
             'field_id': fid, 'label': f['label'], 'group': f['group'], 'type': f['type'], 'schema_type': f.get('schema_type', f['type']),
             'unit': f['unit'], 'allowed': f['allowed'],
             'description': f['description'], 'archived': bool(f.get('archived')), 'count': len(mine),
-            'formats': nz.formats(f, mine), 'patterns': nz.patterns(f, mine),
+            'formats': nz.formats(f, mine), 'patterns': nz.patterns(f, mine), 'tidy': nz.tidy_changes(f, mine),
             'decision': r['decision'], 'rule_version': k, 'rule_meta': {'saved_at': r['saved_at'], 'saved_by': r['saved_by']},
             'status': status, 'error': (apply_state['features'].get(fid) or {}).get('error'),
             'counts': {'values': len(mine), 'normalized': len(fresh), 'to_normalize': missing + len(outdated), 'outdated': len(outdated),
@@ -690,8 +691,9 @@ def install_normalize(app, ctx: NormalizeContext):
                 continue
             if r['decision'] != 'norm':
                 columns.append({'id': fid, 'label': f['label'], 'unit': '', 'kind': 'kept'})
+                new = nz.tidy(f, mine) if r['tidy'] else {}
                 for v in mine:
-                    cells.setdefault((v['paper'], tuple(v['record_ids']), fid), []).append(('', nz.shown(v['value'], v['unit']), 'ok'))
+                    cells.setdefault((v['paper'], tuple(v['record_ids']), fid), []).append(('', nz.shown(*new.get(v['id'], (v['value'], v['unit']))), 'ok'))
                 continue
             names = [o['label'] for o in r['output_fields'] if o['on']] or ['Value']
             columns.append({'id': fid, 'label': f['label'], 'unit': f['unit'], 'kind': 'norm', 'fields': names})

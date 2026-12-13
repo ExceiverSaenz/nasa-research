@@ -11,7 +11,7 @@ const POLL_MS = 1200;
 const FIRST = 'Draft the first rule of this feature from its reviewed values.';
 const ANY = { key: 'any', name: 'Anything else', n: 0, example: '', options: ['Flag it for me and leave the value as reviewed', 'Leave the value as reviewed', 'Normalize it like the plain value'] };
 const DECISIONS = [['norm', 'Normalize'], ['keep', 'Keep as is']];   // Calculated is defined in Schema, not chosen here
-const RULE_KEYS = ['decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals'];
+const RULE_KEYS = ['decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals', 'tidy'];
 const chipOn = 'border:1px solid #0B3D91;background:#E6EEFB;color:#071B3F;font-weight:600';
 const chipOff = 'border:1px solid #C6CEDB;background:#FFFFFF;color:#101828';
 const money = (x) => `$${Number(x || 0).toFixed(2)}`;
@@ -349,7 +349,7 @@ export default class RulesLogic extends DCLogic {
   renderFeature(f, dec) {
     const st = this.state, fid = f.field_id;
     const saved = st.rules[fid];
-    const rule = this.ruleNow(fid) || { text: '', context: '', output_fields: [], follow_examples: false, examples: [], decimals: 'paper' };
+    const rule = this.ruleNow(fid) || { text: '', context: '', output_fields: [], follow_examples: false, examples: [], decimals: 'paper', tidy: false };
     const s = statusOf(f);
     const isArch = f.archived, isCalc = f.type === 'calculated';
     const dirty = !!st.edits[fid] && Object.keys(st.edits[fid]).length > 0;
@@ -363,7 +363,8 @@ export default class RulesLogic extends DCLogic {
         remove: () => { this.edit(fid, { examples: rule.examples.filter((y, j) => j !== i) }); this.setState({ toast: 'Example removed. Save the rule to keep the change.' }); } })),
       trial: trial === 'loading' ? [{ raw: 'Normalizing up to 10 values…', out: '', flag: false, note: '' }]
         : (Array.isArray(trial) ? trial.map((t) => ({ raw: t.reviewed, out: t.display || '—', flag: t.flag, note: `${t.case}${t.note ? ` · ${t.note}` : ''}` })) : []),
-      formula: '', keepText: 'This feature is exported exactly as reviewed. There is nothing for the model to do and nothing to validate.', inputs: [],
+      formula: '', keepText: rule.tidy ? 'This feature is exported as reviewed, with one spelling for the values that differ only in spaces or capital letters. Nothing is sent to the model and there is nothing to validate.'
+        : 'This feature is exported exactly as reviewed. There is nothing for the model to do and nothing to validate.', inputs: [],
     };
     // every format found in the reviewed values
     const fmtShown = 6, fmtTotal = f.formats.reduce((a, x) => a + x.n, 0) || 1;
@@ -406,7 +407,7 @@ export default class RulesLogic extends DCLogic {
     const modelName = (st.models.find((m) => m.id === st.ln.model) || {}).name || 'the chosen model';
     const help = {
       norm: 'The model rewrites each reviewed value in the format below. You validate the result.',
-      keep: 'Values are exported exactly as reviewed. Nothing is sent to the model.',
+      keep: 'Values are exported as reviewed. Nothing is sent to the model.',
       calc: 'Values come from a formula over other normalized features.',
       none: 'No decision yet. Until there is one, this feature is exported as reviewed.',
     }[dec];
@@ -415,6 +416,7 @@ export default class RulesLogic extends DCLogic {
     const hvV = st.hvRule[`${fid}@${hvN}`];
     const ruleLines = (r) => {
       const lines = [`Decision: ${DEC_LABEL[r.decision]}`];
+      if (r.decision === 'keep' && r.tidy) lines.push('Only tidy spacing and capital letters');
       if (f.unit) lines.push(`Target unit: ${f.unit}`);
       lines.push(`Output fields: ${r.output_fields.filter((x) => x.on).map((x) => x.label).join(', ')}`);
       r.text.split('\n').filter((l) => l.trim()).forEach((l) => lines.push(l));
@@ -468,6 +470,10 @@ export default class RulesLogic extends DCLogic {
       fieldRows, fieldNew: st.fieldNew, onFieldNew: (e) => this.setState({ fieldNew: e.target.value }), fieldOff: !st.fieldNew.trim(), fieldOp: st.fieldNew.trim() ? 1 : 0.5,
       addField: () => { const n = st.fieldNew.trim(); if (n) { setFields(fieldList.concat([{ label: n, on: true }])); this.setState({ fieldNew: '' }); } },
       decVal: rule.decimals || 'paper', onDec: (e) => this.edit(fid, { decimals: e.target.value }),
+      tidyOn: !!rule.tidy, tidyOff: !saved, toggleTidy: () => this.edit(fid, { tidy: !rule.tidy }),
+      tidyNote: f.tidy.n ? `It ${rule.tidy ? 'changes' : 'would change'} ${f.tidy.n} of ${f.count} values in Results and the CSV:` : 'No reviewed value needs it now. It also applies to the papers you review later.',
+      tidyRows: f.tidy.changes.slice(0, 8).map((x) => ({ from: x.from, to: x.to, n: x.n > 1 ? ` · ${x.n} values` : '' })),
+      tidyMore: f.tidy.changes.length > 8 ? '… and more' : '',
       followOn: !!rule.follow_examples, toggleFollow: () => this.edit(fid, { follow_examples: !rule.follow_examples }),
       exOpen: st.exOpen && dec === 'norm' && !isArch, exOpenStr: String(st.exOpen), exLabel: st.exOpen ? 'Cancel' : '+ Add an example from a reviewed value',
       openEx: () => this.setState({ exOpen: !st.exOpen, exSel: null, exOut: '' }), cancelEx: () => this.setState({ exOpen: false, exSel: null, exOut: '' }),

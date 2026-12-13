@@ -6,6 +6,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -74,6 +75,16 @@ class Pure(unittest.TestCase):
         self.assertEqual([(f['name'], f['n']) for f in nz.formats(cat, vals)], [('JFMS', 2), ('ss316', 1)])
         self.assertEqual([(p['key'], p['n']) for p in nz.patterns(cat, vals)], [('other', 2), ('allowed', 1)])
         self.assertEqual(nz.patterns({**cat, 'type': 'text'}, vals), [])
+
+    def test_tidy_spacing_and_capital_letters(self):   # BR-N12
+        text = {'type': 'text', 'allowed': []}
+        vals = self.values(('SS316', ''), ('ss316', ''), ('SS316', ''), ('Hot  rolled', ''), ('Co', ''))
+        self.assertEqual([v for v, _u in nz.tidy(text, vals).values()], ['SS316', 'SS316', 'SS316', 'Hot rolled', 'Co'])
+        self.assertEqual(nz.tidy_changes(text, vals), {'n': 2, 'changes': [{'from': 'ss316', 'to': 'SS316', 'n': 1}, {'from': 'Hot  rolled', 'to': 'Hot rolled', 'n': 1}]})
+        self.assertEqual(nz.tidy_changes({**text, 'type': 'number', 'schema_type': 'text'}, vals)['n'], 2)   # names with digits, as_reviewed
+        cat = {'type': 'category', 'allowed': ['Hot Rolled']}   # an allowed value wins over the most frequent spelling
+        self.assertEqual({v for v, _u in nz.tidy(cat, self.values(('hot rolled', ''), ('hot rolled', ''), ('other', ''))).values()}, {'Hot Rolled', 'other'})
+        self.assertEqual(list(nz.tidy(self.FIELD, self.values(('710  ± 25', 'MPa'), ('1', 'mPa'))).values()), [('710 ± 25', 'MPa'), ('1', 'mPa')])
 
     def test_the_rounding_of_the_rule_reaches_the_request(self):   # BR-N04, BR-N06
         from value_review.service.normalize import build_prompt
@@ -320,6 +331,25 @@ class Service(ExtractionBase):
         self.assertIn({'value': '710 ± 25 MPa', 'status': 'ok'}, [r['cells'][col] for r in res['rows']])
         self.assertEqual(self.c.get(f'{API}/{SID}/estimate', params={'model': SONNET}).json()['values'], 0)
         self.assertEqual(self.apply().json()['error']['code'], 'nothing_to_normalize')
+
+    def test_tidy_is_exported_and_kept_in_the_versions(self):   # AC-N15, BR-N12
+        col = lambda: [r['cells'][next(i for i, c in enumerate(res['columns']) if c['id'] == YS)]['value'] for r in res['rows']]   # noqa: E731
+        real = nz.reviewed_values
+        spaced = lambda versions: [{**v, 'value': v['value'].replace(' ', '  ')} for v in real(versions)]   # noqa: E731
+        with mock.patch.object(nz, 'reviewed_values', spaced):
+            self.assertEqual(self.feature()['tidy']['changes'], [{'from': '710  ±  25 MPa', 'to': '710 ± 25 MPa', 'n': 1}])
+            self.save(decision='keep', text='')
+            res = self.c.get(f'{API}/{SID}/results').json()
+            self.assertIn('710  ±  25 MPa', col())
+            self.assertTrue(self.save(decision='keep', text='', match='"1"', tidy=True).json()['tidy'])
+            res = self.c.get(f'{API}/{SID}/results').json()
+            self.assertIn('710 ± 25 MPa', col())
+            self.assertIn('710 ± 25 MPa', self.c.get(f'{API}/{SID}/results.csv').text)
+        path = next((self.data / 'normalize' / SID / 'rules' / YS).glob('v1.json'))   # a rule saved before this setting
+        old = json.loads(path.read_text(encoding='utf-8'))
+        del old['tidy']
+        path.write_text(json.dumps(old), encoding='utf-8')
+        self.assertFalse(self.c.get(f'{API}/{SID}/rules/{YS}/versions/1').json()['tidy'])
 
     def test_unknown_feature_and_source(self):
         self.assertEqual(self.c.get(f'{API}/{SID}/rules/nope').status_code, 404)

@@ -344,7 +344,12 @@
 <div style="display: flex; flex-direction: column; gap: 8px; background: #F7F9FC; border: 1px solid #E3E8EF; border-radius: 6px; padding: 12px 14px">
 <span style="font-weight: 600">Exported as reviewed</span>
 <span style="font-size: 13px; color: #3B4557">{{sel.keepText}}</span>
-<label style="display: flex; align-items: center; gap: 8px; min-height: 36px"><input type="checkbox" style="width: 18px; height: 18px; accent-color: #0B3D91"><span>Only tidy spacing and capital letters</span></label>
+<label style="display: flex; align-items: center; gap: 8px; min-height: 36px"><input type="checkbox" checked="{{tidyOn}}" disabled="{{tidyOff}}" onChange="{{toggleTidy}}" aria-describedby="tidy-note" style="width: 18px; height: 18px; accent-color: #0B3D91"><span>Only tidy spacing and capital letters</span></label>
+<span id="tidy-note" style="font-size: 13px; color: #4A5568">{{tidyNote}}</span>
+<div role="list" aria-label="What tidying changes" style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; overflow-wrap: anywhere">
+<sc-for list="{{tidyRows}}" as="t" hint-placeholder-count="2"><span role="listitem" style="white-space: pre-wrap">“{{t.from}}” → “{{t.to}}”<span style="color: #4A5568">{{t.n}}</span></span></sc-for>
+</div>
+<span style="font-size: 13px; color: #4A5568">{{tidyMore}}</span>
 </div>
 </sc-if>
 

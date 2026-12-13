@@ -5,6 +5,7 @@ whether a normalized value is Outdated, and the rows of the final dataset. Nothi
 service passes the Review versions, the schema's fields and the stored rules and values. Review versions are only read.
 """
 import re
+from collections import Counter
 
 DIGIT = re.compile(r'\d')
 NUM = r'[-+−]?\d+(?:[.,]\d+)?(?:\s*[×x]\s*10[⁻\-]?[\d⁰¹²³⁴⁵⁶⁷⁸⁹]+)?'
@@ -14,6 +15,7 @@ INEQ = re.compile(r'^\s*(?:[<>≤≥≈~]|&lt;|&gt;|less than|more than|greater 
 WORDS = re.compile(r'\b(?:about|approx\w*|around|close to|nearly|roughly|room temperature|RT)\b', re.I)
 BAL = re.compile(r'^\s*bal(?:ance)?\.?\s*$', re.I)
 
+MAX_CHANGES = 20   # different changes of `tidy` shown to the expert
 BATCH = 50   # values of one feature per model call (ADR-034)
 STATUSES = ('to_validate', 'accepted', 'corrected', 'rejected', 'unsure')
 VALIDATED = ('accepted', 'corrected')
@@ -129,6 +131,28 @@ def as_reviewed(field, values):
     if field['type'] == 'text' and values and sum(1 for v in values if DIGIT.search(v['value'])) >= 0.6 * len(values):
         out['type'] = 'number'
     return out
+
+
+def tidy(field, values):
+    """{value id: (value, unit)} of a kept feature with its spaces and capital letters made even (BR-N12): the allowed
+    value when one differs only in that, else the spelling most values have. Units and numbers keep their letters, because
+    there a capital can change the meaning (mPa, MPa). Nothing is sent to a model."""
+    even = lambda text: ' '.join(text.split())   # noqa: E731
+    out = {v['id']: (even(v['value']), even(v['unit'])) for v in values}
+    if field.get('schema_type', field['type']) == 'number':   # a text field with digits (SS316) is still text
+        return out
+    spelling = {}
+    for text, _n in Counter(value for value, _unit in out.values()).most_common():
+        spelling.setdefault(text.casefold(), text)
+    spelling.update({even(a).casefold(): even(a) for a in field['allowed'] if a.strip()})
+    return {vid: (spelling[value.casefold()], unit) for vid, (value, unit) in out.items()}
+
+
+def tidy_changes(field, values):
+    """What ``tidy`` would change, for the expert to see first: {n, changes: [{from, to, n}]}, most frequent first."""
+    new = tidy(field, values)
+    found = Counter((shown(v['value'], v['unit']), shown(*new[v['id']])) for v in values if (v['value'], v['unit']) != new[v['id']])
+    return {'n': sum(found.values()), 'changes': [{'from': a, 'to': b, 'n': n} for (a, b), n in found.most_common(MAX_CHANGES)]}
 
 
 def default_decision(field):
