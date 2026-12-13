@@ -1,6 +1,6 @@
 <!-- The Extraction screen of the app: the canvas board Extraction.dc.html (copied in src/boards/extraction.html) with
      its data from the service (70-extraction-specification.md). Differences from the board, each for real data:
-     the workspace path; the prompt is written from a template (no model call) and the assistant is pending (PEND-06);
+     the workspace path; the prompt is written by the run's model, and the assistant proposes changes with the same model (ADR-045);
      a value's page shows the real PDF page; errors from the service are shown; no "Preview the finished run". -->
 <div style="position: relative; min-height: 940px; background: #EEF1F5; color: #101828; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
 
@@ -175,18 +175,18 @@
 <div style="display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap">
 
 <section aria-label="Conversation" style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #C6CEDB; border-radius: 6px; box-shadow: 0 1px 3px rgba(7,27,63,0.10); display: flex; flex-direction: column">
-<div style="padding: 14px 20px; border-bottom: 1px solid #E3E8EF"><h2 style="margin: 0; font-size: 18px; font-weight: 600; color: #071B3F">Conversation</h2><span style="font-size: 13px; color: #4A5568">Ask the assistant to change the prompt. It reads the text on the right as it is now, including your own edits. It only proposes: you decide.</span></div>
+<div style="padding: 14px 20px; border-bottom: 1px solid #E3E8EF"><h2 style="margin: 0; font-size: 18px; font-weight: 600; color: #071B3F">Conversation</h2><span style="font-size: 13px; color: #4A5568">Ask the assistant to change the prompt. It reads the text on the right as it is now, including your own edits. It only proposes: you decide. Uses {{chatModel}}.</span></div>
 <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; min-height: 300px">
 <div style="color: #4A5568">{{chatEmpty}}</div>
 <sc-for list="{{chat}}" as="m" hint-placeholder-count="3">
 <div style="display: flex; flex-direction: column; gap: 6px; align-items: {{m.align}}">
 <span style="font-size: 12px; color: #4A5568">{{m.who}}</span>
-<div style="max-width: 92%; padding: 10px 12px; border-radius: 6px; {{m.look}}">{{m.text}}</div>
+<sc-if value="{{m.hasText}}" hint-placeholder-val="{{ true }}"><div style="max-width: 92%; padding: 10px 12px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; {{m.look}}">{{m.text}}</div></sc-if>
 <sc-if value="{{m.hasProp}}" hint-placeholder-val="{{ false }}">
 <div style="max-width: 92%; padding: 10px 12px; border: 1px solid #0B3D91; border-radius: 6px; background: #F2F6FC; display: flex; flex-direction: column; gap: 8px">
-<span style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #4A5568; font-weight: 600">Proposed change</span>
-<sc-if value="{{m.isReplace}}" hint-placeholder-val="{{ false }}"><span style="color: #4A5568; text-decoration: line-through">{{m.propFrom}}</span></sc-if>
-<span>{{m.propText}}</span>
+<span style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #4A5568; font-weight: 600">{{m.propLabel}}</span>
+<sc-if value="{{m.isReplace}}" hint-placeholder-val="{{ false }}"><span style="color: #4A5568; text-decoration: line-through; white-space: pre-wrap; overflow-wrap: anywhere">{{m.propFrom}}</span></sc-if>
+<span style="white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto">{{m.propText}}</span>
 <sc-if value="{{m.propOpen}}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; gap: 8px"><button type="button" onClick="{{m.accept}}" style="height: 40px; padding: 0 14px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">Apply to the prompt</button><button type="button" onClick="{{m.ignore}}" style="height: 40px; padding: 0 14px; border: 1px solid #C6CEDB; border-radius: 6px; background: #FFFFFF; color: #101828; font: inherit; font-size: 14px">Ignore</button></div>
 </sc-if>
@@ -195,11 +195,12 @@
 </sc-if>
 </div>
 </sc-for>
+<sc-if value="{{asking}}" hint-placeholder-val="{{ false }}"><span role="status" style="color: #3B4557; font-size: 13px">The assistant is thinking. It can take a minute.</span></sc-if>
 </div>
 <div style="display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid #E3E8EF">
 <label for="msg" style="position: absolute; left: -9999px">Message</label>
-<input id="msg" value="{{msg}}" onInput="{{onMsg}}" disabled="{{chatOff}}" placeholder="For example: tables are in the supplementary material" style="flex: 1 1 0; min-width: 0; height: 44px; box-sizing: border-box; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 12px; font: inherit; font-size: 14px; color: #101828">
-<button type="button" onClick="{{send}}" disabled="{{chatOff}}" style="height: 44px; padding: 0 16px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; opacity: {{sendOp}}">Send</button>
+<input id="msg" value="{{msg}}" onInput="{{onMsg}}" onKeyDown="{{onMsgKey}}" maxlength="8000" disabled="{{chatOff}}" placeholder="For example: tables are in the supplementary material" style="flex: 1 1 0; min-width: 0; height: 44px; box-sizing: border-box; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 12px; font: inherit; font-size: 14px; color: #101828">
+<button type="button" onClick="{{send}}" disabled="{{sendOff}}" style="height: 44px; padding: 0 16px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; opacity: {{sendOp}}">Send</button>
 </div>
 </section>
 

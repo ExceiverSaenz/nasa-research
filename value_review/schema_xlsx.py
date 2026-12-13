@@ -3,7 +3,8 @@
 Sheet "Schema": A2 is "Reference"; from column B, row 1 holds the group name over its fields (merged cells) and row 2
 each field's name with the unit in parentheses ("Yield strength (MPa)"). Data rows below are allowed and ignored.
 Sheet "Descriptions" (optional): one row per field with Group, Field, Unit, Description, Type, Allowed values ("; "),
-Multiple (yes/no), Formula, Family and Member; a group without fields has a row with an empty Field.
+Multiple (yes/no), Formula, Family, Member and New values (yes/no: the model may give a value that is not in the list;
+empty or no column: yes); a group without fields has a row with an empty Field.
 
 Uploaded workbooks are opened with ``data_only=True``: formulas are read as their cached text and never evaluated, and
 macros are never run. Only .xlsx is accepted.
@@ -21,7 +22,7 @@ from .domain.schema_rules import same_name
 from .storage.schemas import empty_content
 
 SCHEMA_SHEET, DESC_SHEET = 'Schema', 'Descriptions'
-DESC_COLUMNS = ['Group', 'Field', 'Unit', 'Description', 'Type', 'Allowed values', 'Multiple', 'Formula', 'Family', 'Member']
+DESC_COLUMNS = ['Group', 'Field', 'Unit', 'Description', 'Type', 'Allowed values', 'Multiple', 'Formula', 'Family', 'Member', 'New values']
 TYPE_NAMES = {'number': 'Number', 'category': 'Category', 'text': 'Text', 'calculated': 'Calculated'}
 TYPE_IDS = {v.lower(): k for k, v in TYPE_NAMES.items()} | {k: k for k in TYPE_NAMES}
 ELEMENTS = set('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr '
@@ -82,8 +83,9 @@ def export_xlsx(content=None):
         for f in group['fields']:
             fam = f['family'] or {}
             ds.append([group['name'], f['name'], f['unit'] if f['type'] == 'number' else '', f['description'], TYPE_NAMES[f['type']],
-                       '; '.join(f['allowed']), 'yes' if f['multiple'] else 'no', f['formula'], fam.get('name', ''), fam.get('member', '')])
-    for letter, width in zip('ABCDEFGHIJ', (28, 28, 10, 60, 12, 30, 10, 30, 22, 10), strict=True):
+                       '; '.join(f['allowed']), 'yes' if f['multiple'] else 'no', f['formula'], fam.get('name', ''), fam.get('member', ''),
+                       ('yes' if f.get('allow_new', True) else 'no') if f['type'] == 'category' else ''])
+    for letter, width in zip('ABCDEFGHIJK', (28, 28, 10, 60, 12, 30, 10, 30, 22, 10, 12), strict=True):
         ds.column_dimensions[letter].width = width
     out = io.BytesIO()
     wb.save(out)
@@ -219,6 +221,7 @@ def parse_xlsx(data, filename):
             'field_id': _slug(name, 'f', taken), 'name': name, 'description': d.get('description', ''), 'type': kind,
             'unit': unit[:40], 'allowed': allowed[:200], 'multiple': kind == 'category' and d.get('multiple', '').lower() in ('yes', 'true', '1'),
             'formula': formula[:500], 'inputs': [], 'family': family,
+            **({'allow_new': False} if kind == 'category' and d.get('new values', '').lower() in ('no', 'false', '0') else {}),
         })
     if problems:
         raise TemplateProblems(problems)

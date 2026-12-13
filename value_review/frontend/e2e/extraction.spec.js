@@ -44,6 +44,19 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   await page.getByRole('button', { name: 'Write the prompt' }).click();
   await expect(page.getByRole('heading', { name: 'Prompt · v1 · draft' }).first()).toBeVisible({ timeout: 30000 });   // the first call loads the SDK
   await expect(page.getByRole('status').filter({ hasText: 'The model wrote the prompt.' })).toBeVisible();
+  // the assistant proposes a change to it, with the same model; only Apply changes the text (AC-X26)
+  const talk = page.getByRole('region', { name: 'Conversation' });
+  await expect(talk).toContainText('I wrote the prompt on the right');
+  await talk.getByLabel('Message').fill('Tables are in the supplement.');
+  await talk.getByLabel('Message').press('Enter');
+  await expect(talk.getByText('Proposed line')).toBeVisible({ timeout: 30000 });
+  await talk.getByRole('button', { name: 'Apply to the prompt' }).click();
+  await expect(talk).toContainText('Applied to the prompt.');
+  await talk.getByLabel('Message').fill('replace Extract these fields with Read these fields');
+  await talk.getByRole('button', { name: 'Send' }).click();
+  await expect(talk.getByText('Proposed change')).toBeVisible();
+  await talk.getByRole('button', { name: 'Ignore' }).click();
+  await expect(talk).toContainText('Ignored.');
   await page.getByRole('region', { name: 'Prompt' }).getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved prompt v1.' })).toBeVisible();
   await expect(tab(/Test/)).not.toHaveAttribute('aria-disabled', 'true');
@@ -51,6 +64,8 @@ test('first workflow: a new run, its prompt, a test, a launch, and its papers in
   const runs = (await server.api('/extraction/runs')).runs;
   const prompt = await server.api(`/extraction/runs/${runs[0].id}/prompt`);
   expect(prompt.text).toContain('(`yield_strength`)');
+  expect(prompt.text).toContain('Tables are in the supplement.\n\n## Field ids');   // what the assistant proposed, applied
+  expect(prompt.text).toContain('Extract these fields');                // what was ignored
   expect(prompt.text).toContain('# Extraction prompt (fake)');          // what the model wrote
   expect(prompt.text).not.toContain('You write extraction prompts');    // the System prompt stays with the writer
 

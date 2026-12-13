@@ -1,6 +1,6 @@
 """Normalize, the pure part (90-normalize-specification.md, BR-N02, BR-N03, BR-N05, BR-N07, BR-N09; ADR-033).
 
-What Normalize reads from Review, the formats and patterns found in the reviewed values, the first draft of a rule,
+What Normalize reads from Review, the formats and patterns found in the reviewed values,
 whether a normalized value is Outdated, and the rows of the final dataset. Nothing here reads or writes a file: the
 service passes the Review versions, the schema's fields and the stored rules and values. Review versions are only read.
 """
@@ -19,7 +19,7 @@ STATUSES = ('to_validate', 'accepted', 'corrected', 'rejected', 'unsure')
 VALIDATED = ('accepted', 'corrected')
 NUMBER_FIELDS = ['Value', 'Uncertainty (±)', 'Lower and upper bound', 'Qualifier (<, >, ≈)']
 
-# key -> (name, quick actions); the first action is the one "Draft the rule" writes
+# key -> (name, quick actions)
 PATTERNS = {
     'pm': ('Value ± uncertainty', ['Split into value and uncertainty', 'Keep the value only']),
     'unit': ('Another unit', ['Convert to {unit} and say so', 'Flag for me, do not convert']),
@@ -119,20 +119,6 @@ def patterns(field, values):
                           'options': [o.format(unit=field['unit'] or 'the target unit') for o in options]}
         found[key]['n'] += 1
     return sorted(found.values(), key=lambda p: -p['n'])
-
-
-def draft_rule(field, found):
-    """The first rule "Draft the rule" writes (ADR-036): one case per pattern found, with a real example, plus
-    "Anything else". Not saved."""
-    target = f' to {field["unit"]}' if field['type'] == 'number' and field['unit'] else ''
-    if field['type'] == 'category' and field['allowed']:
-        target = ' to one of its allowed values (' + ', '.join(field['allowed']) + ')'
-    lines = [f'Normalize {field["label"]}{target}. Keep the value as the paper reports it.']
-    for p in found:
-        example = f' (e.g. {p["example"]})' if p['example'] else ''
-        lines.append(f'- {p["name"]}{example}: {p["options"][0].rstrip(".")}.')
-    lines.append(f'- {ANYTHING[0]}: {ANYTHING[1][0].lower()}.')
-    return '\n'.join(lines)
 
 
 def as_reviewed(field, values):

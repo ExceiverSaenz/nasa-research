@@ -4,7 +4,8 @@
 write extraction prompts, and the run's schema version. The text it returns, followed by the list of field ids, is what
 the extraction model later receives with each PDF; the System prompt itself is never sent to the extraction model. The
 expert edits the text and saves versions; a run keeps the version it was launched with. A saved prompt written for
-another schema version is flagged (``stale_schema``) and nothing is rewritten by itself.
+another schema version is flagged (``stale_schema``) and nothing is rewritten by itself. The assistant (OP-X08, ADR-045) proposes
+changes to the text; the expert applies them.
 """
 from fastapi import Request, Response
 from fastapi.responses import Response as RawResponse
@@ -12,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...storage import StorageError
 from ...storage.prompts import KEEP, PromptStore
+from .. import assistant
 from ..errors import ApiError
 from . import models, work
 
@@ -31,6 +33,12 @@ class PromptIn(BaseModel):
     system_prompt_version: int | None = Field(default=None, ge=1)
 
 
+class ChatIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    text: str = Field(min_length=1, max_length=200000)   # the prompt as the expert has it now, saved or not
+    messages: list[assistant.Message] = Field(min_length=1, max_length=assistant.MAX_MESSAGES)
+
+
 def field_line(f):
     """One field as the model reads it: name, id, type details and description."""
     bits = [TYPE_TEXT.get(f['type'], f['type'])]
@@ -38,6 +46,8 @@ def field_line(f):
         bits.append(f'unit {f["unit"]}')
     if f.get('allowed'):
         bits.append(('one or more of: ' if f.get('multiple') else 'one of: ') + ', '.join(f['allowed']))
+        bits.append('if none fits, give the paper’s own word as a new value' if f.get('allow_new', True) else
+                    'only these values, written exactly so; if none fits, leave the field out and say it in `completion.notes`')
     line = f'- **{f["name"]}** (`{f["field_id"]}`) · {"; ".join(bits)}'
     return line + (f'. {f["description"].strip()}' if f.get('description', '').strip() else '')
 
@@ -51,7 +61,15 @@ AS_TEXT = ('the text of one paper, parsed from its PDF into Markdown (tables as 
 def writer_request(system_text, schema_name, version, content, paper=AS_PDF):
     """What the run's model receives to write the prompt (AC-X03): the extraction System prompt, every field of the
     schema version in schema order, and what the prompt it writes must fit."""
-    out = [system_text.strip(), '', '# Schema', '', f'"{schema_name}" (version {version})']
+    out = [system_text.strip(), '', *schema_lines(schema_name, version, content)]
+    out += ['', '## What the prompt you write is used for', '', *used_for(paper),
+            '- Put the finished prompt, in Markdown, in `prompt`. Do not extract anything yourself.']
+    return '\n'.join(out) + '\n'
+
+
+def schema_lines(schema_name, version, content):
+    """The schema version as the model reads it, every field in schema order."""
+    out = ['# Schema', '', f'"{schema_name}" (version {version})']
     if content.get('description', '').strip():
         out += ['', content['description'].strip()]
     out += ['', '## Fields']
@@ -63,13 +81,25 @@ def writer_request(system_text, schema_name, version, content, paper=AS_PDF):
             out += ['', f'### {g["name"]}', ''] + [field_line(f) for f in fields]
     if skipped:
         out += ['', f'The prompt must not ask for these calculated fields; they are computed later: {", ".join(skipped)}.']
-    out += ['', '## What the prompt you write is used for', '',
-            f'- It is sent to the other model with {paper}. That model sees nothing else of this message, so '
+    return out
+
+
+def used_for(paper):
+    """What the prompt must fit: the model that reads it, and the structure of that model's answer."""
+    return [f'- It is sent to the other model with {paper}. That model sees nothing else of this message, so '
             'the prompt must be complete on its own.',
-            '- Name every field with its id, exactly as written above.',
-            f'- The other model answers in a fixed structure: {ANSWER_SHAPE}',
-            '- Put the finished prompt, in Markdown, in `prompt`. Do not extract anything yourself.']
-    return '\n'.join(out) + '\n'
+            '- Name every field with its id, exactly as written above, and keep what to do when no allowed value fits.',
+            f'- The other model answers in a fixed structure: {ANSWER_SHAPE}']
+
+
+def assistant_request(system_text, schema_name, version, content, paper, text, messages):
+    """What the run's model receives when the expert writes to the assistant (OP-X08)."""
+    out = ['You help an expert improve a prompt. Another model will read that prompt with a scientific paper and extract values '
+           'from it. You only propose changes; the expert decides. You have not seen the papers: do not invent what they say.',
+           '', '# The rules every extraction prompt follows', '', system_text.strip(), '', *schema_lines(schema_name, version, content),
+           '', '## What the prompt is used for', '', *used_for(paper),
+           f'- Its last part, "{assistant.IDS_HEADING}", is written by the tool. Do not change it.', '']
+    return '\n'.join(out) + '\n' + assistant.conversation(text, messages)
 
 
 def with_field_ids(text, content):
@@ -117,9 +147,9 @@ def install_prompt(app, ctx, api, read_run, schema_version):
             out['stale_schema'] = latest['schema_ref'] != run['schema_ref']
         return out
 
-    @app.post(f'{api}/runs/{{rid}}/prompt/write')
-    def write_prompt(rid: str):
-        """One call to the run's model (BR-X02). Nothing is saved; the cost counts for the key (BR-X10)."""
+    def ready_to_write(rid):
+        """(run, schema content, schema name, System prompt version, its text, how papers are given) for a call to the
+        run's model about its prompt, or the reason it cannot be made."""
         run = read_run(rid)
         unlocked(run)
         ref = run['schema_ref']
@@ -132,8 +162,14 @@ def install_prompt(app, ctx, api, read_run, schema_version):
         n, system_text = system_prompt()
         if not system_text:
             raise ApiError(500, 'storage_error', 'The extraction System prompt cannot be read. See Settings.')
-        request = writer_request(system_text, meta['name'], ref['version'], content['content'],
-                                 AS_TEXT if work.parsed_run(run) else AS_PDF)
+        return run, content['content'], meta['name'], n, system_text, AS_TEXT if work.parsed_run(run) else AS_PDF
+
+    @app.post(f'{api}/runs/{{rid}}/prompt/write')
+    def write_prompt(rid: str):
+        """One call to the run's model (BR-X02). Nothing is saved; the cost counts for the key (BR-X10)."""
+        run, content, name, n, system_text, paper = ready_to_write(rid)
+        ref = run['schema_ref']
+        request = writer_request(system_text, name, ref['version'], content, paper)
 
         def call(provider, model, key, timeout):
             return models.complete(provider, model, key, request, 'prompt-answer', timeout, 'prompt')
@@ -143,8 +179,20 @@ def install_prompt(app, ctx, api, read_run, schema_version):
             raise ApiError(502, error.code, error.message) from None
         if not answer.data['prompt'].strip():
             raise ApiError(502, 'bad_answer', 'The model returned an empty prompt. Write it again.')
-        return {'text': with_field_ids(answer.data['prompt'], content['content']), 'system_prompt_version': n,
+        return {'text': with_field_ids(answer.data['prompt'], content), 'system_prompt_version': n,
                 'schema_ref': ref, 'usd': answer.usd, 'seconds': answer.seconds}
+
+    @app.post(f'{api}/runs/{{rid}}/prompt/assistant')
+    def ask_assistant(rid: str, payload: ChatIn):
+        """One message to the assistant (OP-X08). Nothing is saved or applied; the cost counts for the key."""
+        assistant.check_messages(payload.messages)
+        run, content, name, _n, system_text, paper = ready_to_write(rid)
+        request = assistant_request(system_text, name, run['schema_ref']['version'], content, paper, payload.text, payload.messages)
+        out = assistant.ask(ctx, run['model'], run['key_id'], request, payload.text)
+        for c in out['changes']:
+            if c['kind'] == 'rewrite':
+                c['to'] = with_field_ids(c['to'], content)
+        return out
 
     @app.get(f'{api}/runs/{{rid}}/prompt')
     def get_prompt(rid: str, response: Response):

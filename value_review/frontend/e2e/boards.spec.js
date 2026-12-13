@@ -28,9 +28,14 @@ test('Normalize: a rule drafted, saved, applied, validated and downloaded', asyn
   await expect(page.getByRole('list', { name: 'Formats found in Yield strength' })).toContainText('MPa');
   await page.getByRole('radio', { name: 'Normalize' }).click();
   await page.getByRole('button', { name: 'Draft the rule with the assistant' }).click();
-  await expect(page.getByText('Proposed rule')).toBeVisible();
+  await expect(page.getByText('Proposed rule')).toBeVisible({ timeout: 30000 });   // the first call loads the SDK
   await page.getByRole('button', { name: 'Apply to the rule' }).click();
   await expect(page.getByLabel('Rule · in your own words')).toHaveValue(/Value ± uncertainty \(e\.g\. 710 ± 25 MPa\)/);
+  await page.getByLabel('Message to the assistant').fill('- Range: keep both bounds.');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Proposed line')).toBeVisible();
+  await page.getByRole('button', { name: 'Apply to the rule' }).click();
+  await expect(page.getByLabel('Rule · in your own words')).toHaveValue(/flag it for me\.\n- Range: keep both bounds\.$/);
   await page.getByLabel('Decimals').selectOption('1');   // Round to 1
   await page.getByRole('button', { name: 'Save rule' }).click();
   await expect(page.getByText('Rule saved as v1.')).toBeVisible();

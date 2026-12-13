@@ -198,10 +198,11 @@
 <sc-for list="{{asst}}" as="m" hint-placeholder-count="2">
 <div style="display: flex; flex-direction: column; gap: 6px; align-items: {{m.align}}">
 <span style="font-size: 12px; color: #4A5568">{{m.who}}</span>
-<div style="max-width: 94%; padding: 8px 10px; border-radius: 6px; {{m.look}}">{{m.text}}</div>
+<sc-if value="{{m.hasText}}" hint-placeholder-val="{{ true }}"><div style="max-width: 94%; padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; {{m.look}}">{{m.text}}</div></sc-if>
 <sc-if value="{{m.hasProp}}" hint-placeholder-val="{{ false }}">
 <div style="max-width: 94%; padding: 10px 12px; border: 1px solid #0B3D91; border-radius: 6px; background: #F2F6FC; display: flex; flex-direction: column; gap: 8px">
 <span style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #4A5568; font-weight: 600">{{m.propLabel}}</span>
+<sc-if value="{{m.isReplace}}" hint-placeholder-val="{{ false }}"><span style="color: #4A5568; text-decoration: line-through; white-space: pre-wrap; overflow-wrap: anywhere">{{m.propFrom}}</span></sc-if>
 <span style="white-space: pre-wrap; overflow-wrap: anywhere">{{m.propText}}</span>
 <sc-if value="{{m.propOpen}}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; gap: 8px"><button type="button" onClick="{{m.accept}}" style="height: 40px; padding: 0 14px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">Apply to the rule</button><button type="button" onClick="{{m.ignore}}" style="height: 40px; padding: 0 14px; border: 1px solid #C6CEDB; border-radius: 6px; background: #FFFFFF; color: #101828; font: inherit; font-size: 14px">Ignore</button></div>
@@ -211,11 +212,12 @@
 </sc-if>
 </div>
 </sc-for>
+<sc-if value="{{asking}}" hint-placeholder-val="{{ false }}"><span role="status" style="color: #3B4557; font-size: 13px">The assistant is thinking. It can take a minute.</span></sc-if>
 <sc-if value="{{canDraft}}" hint-placeholder-val="{{ false }}"><div><button type="button" onClick="{{asstDraft}}" style="height: 40px; padding: 0 14px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">Draft the rule with the assistant</button></div></sc-if>
 <div style="display: flex; gap: 8px">
 <label for="am" style="position: absolute; left: -9999px">Message to the assistant</label>
-<input id="am" value="{{asstMsg}}" onInput="{{onAsstMsg}}" placeholder="For example: ranges should keep both bounds" style="flex: 1 1 0; min-width: 0; height: 40px; box-sizing: border-box; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; color: #101828; background: #FFFFFF">
-<button type="button" onClick="{{asstSend}}" disabled="{{asstOff}}" style="height: 40px; padding: 0 14px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; opacity: {{asstOp}}">Send</button>
+<input id="am" value="{{asstMsg}}" onInput="{{onAsstMsg}}" onKeyDown="{{onAsstKey}}" maxlength="8000" disabled="{{asstOff}}" placeholder="For example: ranges should keep both bounds" style="flex: 1 1 0; min-width: 0; height: 40px; box-sizing: border-box; border: 1px solid #C6CEDB; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; color: #101828; background: #FFFFFF">
+<button type="button" onClick="{{asstSend}}" disabled="{{sendOff}}" style="height: 40px; padding: 0 14px; border: 1px solid #0B3D91; border-radius: 6px; background: #0B3D91; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; opacity: {{asstOp}}">Send</button>
 </div>
 </div>
 

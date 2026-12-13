@@ -55,6 +55,27 @@ test('create a schema, add a group and a field, save v1 and see it in the list (
   await expect(page.getByRole('row', { name: /SiC composites/ })).toBeVisible();
 });
 
+test('"The model may suggest new values" is saved with the field (BR-S04)', async ({ page, server }) => {
+  const id = await newSchema(page, 'Categories');
+  await addGroup(page, 'Material');
+  await page.getByRole('group', { name: 'Material' }).getByRole('button', { name: '+ Field' }).click();
+  await details(page).getByRole('textbox', { name: 'Name' }).fill('Group');
+  await details(page).getByRole('radio', { name: 'Category' }).click();
+  await details(page).getByRole('textbox', { name: 'New allowed value' }).fill('SS316');
+  await details(page).getByRole('textbox', { name: 'New allowed value' }).press('Enter');
+  const box = details(page).getByRole('checkbox', { name: 'The model may suggest new values' });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await details(page).getByRole('button', { name: 'More options' }).click();
+  await expect(details(page)).toContainText('Only these values. If none fits, leave the field out.');
+  await page.getByRole('button', { name: 'Save version' }).click();
+  await saved(page, 1);
+  expect((await server.api(`/schemas/${id}/versions/1`)).content.groups[0].fields[0]).toMatchObject({ allowed: ['SS316'], allow_new: false });
+  await page.reload();
+  await page.getByRole('group', { name: 'Material' }).getByText('Group', { exact: true }).first().click();
+  await expect(details(page).getByRole('checkbox', { name: 'The model may suggest new values' })).not.toBeChecked();
+});
+
 test('the draft is kept on the server and shown after a reload (AC-S14)', async ({ page, server }) => {
   const id = await newSchema(page, 'Draft test');
   await addGroup(page);

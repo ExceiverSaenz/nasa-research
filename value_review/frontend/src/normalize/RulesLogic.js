@@ -3,10 +3,12 @@
 // board's logic, which ran on sample data. Polls while rules are being applied.
 import { DCLogic } from '../dc/DcBoard.jsx';
 import { api } from '../lib/api.js';
+import { addAnswer, applyChange, chatRows, decide, onEnter, say, toMessages } from '../lib/assistant.js';
 import { diffLines, mdBlocks } from '../extraction/text.js';
 import { DEC_LABEL, STATUS, TYPE, WHEN, formatsSummary, statusOf } from './common.js';
 
 const POLL_MS = 1200;
+const FIRST = 'Draft the first rule of this feature from its reviewed values.';
 const ANY = { key: 'any', name: 'Anything else', n: 0, example: '', options: ['Flag it for me and leave the value as reviewed', 'Leave the value as reviewed', 'Normalize it like the plain value'] };
 const DECISIONS = [['norm', 'Normalize'], ['keep', 'Keep as is']];   // Calculated is defined in Schema, not chosen here
 const RULE_KEYS = ['decision', 'text', 'context', 'output_fields', 'follow_examples', 'examples', 'decimals'];
@@ -20,7 +22,7 @@ export default class RulesLogic extends DCLogic {
     this.state = {
       view: props.run ? 'run' : 'list', sid: props.run || null, loaded: false, toast: '', error: '',
       list: [], data: null, rules: {}, edits: {}, versions: {}, hvRule: {}, models: [], keys: [], sysN: null,
-      sel: null, q: '', filter: 'all', fmtAll: false, rmode: 'edit', acts: {}, fieldNew: '', asstMsg: '', chats: {},
+      sel: null, q: '', filter: 'all', fmtAll: false, rmode: 'edit', acts: {}, fieldNew: '', asstMsg: '', chats: {}, asking: null,
       cust: { open: false, name: '', act: '' }, exOpen: false, exSel: null, exOut: '',
       tryOn: false, trial: {}, dlg: null, hv: null, hmode: 'compare', lq: '',
       ln: { model: null, key: null }, estimate: null, saving: false,
@@ -118,20 +120,33 @@ export default class RulesLogic extends DCLogic {
     }
   }
 
-  async draft(f) {
+  // The assistant (ADR-045): one call to the chosen model per message. It only proposes: Apply changes the text, Save
+  // rule keeps it. The conversation stays in this page.
+  setChat(fid, chat) { this.setState({ chats: { ...this.state.chats, [fid]: chat } }); }
+
+  async ask(f, message) {
+    const st = this.state, fid = f.field_id, typed = message === undefined, text = (typed ? st.asstMsg : message).trim();
+    if (!text || st.asking) return;
+    const before = st.chats[fid] || [], chat = say(before, 'user', text);
+    this.setState({ asking: fid, asstMsg: typed ? '' : st.asstMsg });
+    this.setChat(fid, chat);
     try {
-      const text = await api.draftNormRule(this.state.sid, f.field_id);
-      const chat = this.state.chats[f.field_id] || [];
-      this.setState({ chats: { ...this.state.chats, [f.field_id]: chat.concat([{ id: chat.length + 1, role: 'ai',
-        text: `I read the ${f.count} reviewed values of ${f.label} and the patterns found. Here is a first rule. Edit it before you save it.`,
-        prop: { kind: 'replace', text, st: 'open' } }]) } });
-    } catch (e) { this.fail(e); }
+      const answer = await api.askRuleAssistant(st.sid, fid, { rule: { ...this.ruleNow(fid), decision: 'norm' }, messages: toMessages(chat), model: st.ln.model, key_id: st.ln.key });
+      this.setChat(fid, addAnswer(this.state.chats[fid], answer));
+    } catch (e) {
+      this.setChat(fid, before);   // not answered: the message goes back to the box
+      if (typed && this.state.sel === fid) this.setState({ asstMsg: this.state.asstMsg || text });
+      this.fail(e);
+    }
+    this.setState({ asking: null });
   }
 
-  asstProp(fid, id, to, ruleText) {
-    const chat = this.state.chats[fid] || [], m = chat.find((c) => c.id === id);
-    this.setState({ chats: { ...this.state.chats, [fid]: chat.map((c) => (c.id === id ? { ...c, prop: { ...c.prop, st: to } } : c)) } });
-    if (to === 'added') this.edit(fid, { text: m.prop.kind === 'replace' ? m.prop.text : (ruleText.trim() ? `${ruleText.replace(/\s+$/, '')}\n` : '') + m.prop.text });
+  accept(fid, id) {
+    const chat = this.state.chats[fid];
+    const next = applyChange(this.ruleNow(fid).text, chat.find((c) => c.id === id).prop);
+    if (next === null) { this.setState({ toast: 'The part to change is no longer in the rule as it was. Ask the assistant again.' }); return; }
+    this.setChat(fid, decide(chat, id, 'added'));
+    this.edit(fid, { text: next });
   }
 
   async tryRule(f) {
@@ -325,15 +340,12 @@ export default class RulesLogic extends DCLogic {
       onLabel: (e) => setFields(fieldList.map((x, j) => (j === i ? { ...x, label: e.target.value } : x))),
       remove: () => setFields(fieldList.filter((x, j) => j !== i)),
     }));
-    const intro = { id: 0, role: 'ai', text: 'I draft a first rule from the patterns found in the reviewed values. Talking with me about the rule comes in a later version: for now, edit the text yourself.' };
-    const asst = [intro].concat(st.chats[fid] || []).map((c) => {
-      const ai = c.role === 'ai', open = !!c.prop && c.prop.st === 'open';
-      return { who: ai ? 'Assistant' : 'You', align: ai ? 'flex-start' : 'flex-end', text: c.text,
-        look: ai ? 'background:#FFFFFF;border:1px solid #E3E8EF' : 'background:#E6EEFB;color:#071B3F',
-        hasProp: !!c.prop, propLabel: c.prop && c.prop.kind === 'replace' ? 'Proposed rule' : 'Proposed line', propText: c.prop ? c.prop.text : '',
-        propOpen: open, propDone: !!c.prop && !open, propState: c.prop ? (c.prop.st === 'added' ? 'Applied to the rule.' : 'Ignored.') : '',
-        accept: () => this.asstProp(fid, c.id, 'added', ruleText), ignore: () => this.asstProp(fid, c.id, 'ignored', ruleText) };
-    });
+    const chat = st.chats[fid] || [];
+    const asstWhy = !st.ln.model ? 'To use the assistant, enable a model in Settings.' : (!st.ln.key ? 'To use the assistant, add an API key for this model in Settings.' : '');
+    const intro = { id: 0, role: 'ai', text: asstWhy || 'I read the reviewed values of this feature, the patterns found and the rule as it is now. Ask me for a first draft, or say what to change. Each message makes one call to the model, which counts for your key.' };
+    const asst = chatRows([intro].concat(chat), 'rule', { accept: (id) => this.accept(fid, id), ignore: (id) => this.setChat(fid, decide(chat, id, 'ignored')) });
+    const asking = st.asking === fid, asstOff = !!asstWhy || !!st.asking || !saved;
+    const sendOff = asstOff || !st.asstMsg.trim();
     const pOn = chipOn, pOff = 'border:1px solid #C6CEDB;background:#FFFFFF;color:#101828';
     // examples from the reviewed values (the formats' and patterns' real examples)
     const used = rule.examples.map((x) => x.raw);
@@ -392,8 +404,9 @@ export default class RulesLogic extends DCLogic {
       ruleEdit: st.rmode === 'edit', rulePreview: st.rmode === 'preview', ruleBlocks: mdBlocks(ruleText), ruleEmpty: !ruleText.trim(),
       editPressed: String(st.rmode === 'edit'), previewPressed: String(st.rmode === 'preview'), editLook: st.rmode === 'edit' ? pOn : pOff, previewLook: st.rmode === 'preview' ? pOn : pOff,
       setEdit: () => this.setState({ rmode: 'edit' }), setPreview: () => this.setState({ rmode: 'preview' }),
-      asst, canDraft: !ruleText.trim() && !(st.chats[fid] || []).some((c) => c.prop && c.prop.st === 'open'), asstDraft: () => this.draft(f),
-      asstMsg: st.asstMsg, onAsstMsg: (e) => this.setState({ asstMsg: e.target.value }), asstSend: () => {}, asstOff: true, asstOp: 0.5,
+      asst, asking, canDraft: !asstOff && !ruleText.trim() && !chat.some((c) => c.prop && c.prop.st === 'open'), asstDraft: () => this.ask(f, FIRST),
+      asstMsg: st.asstMsg, onAsstMsg: (e) => this.setState({ asstMsg: e.target.value }), asstSend: () => { if (!sendOff) this.ask(f); },
+      onAsstKey: onEnter(() => { if (!sendOff) this.ask(f); }), asstOff, sendOff, asstOp: sendOff ? 0.5 : 1,
       pats, custOpen: cust.open, custOpenStr: String(cust.open), custLabel: cust.open ? 'Cancel' : '+ Add your own case',
       openCust: () => this.setState({ cust: { open: !cust.open, name: '', act: '' } }), cancelCust: () => this.setState({ cust: { open: false, name: '', act: '' } }),
       custName: cust.name, custAct: cust.act,

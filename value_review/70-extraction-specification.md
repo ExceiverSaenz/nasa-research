@@ -18,7 +18,8 @@ papers before paying for the whole set, follows the run, and reviews the results
   cost and time; the warning limit and key limits; read only after launch; copy, rename (name only), delete; Open in
   Review; Anthropic and OpenAI models.
 - **Also in scope** · Reading a parsing run instead of the PDFs (ADR-041).
-- **Out of scope** · The assistant that proposes prompt changes (PEND-06), Google and own-server models, renaming the
+- **Also in scope** · The assistant that proposes changes to the prompt (ADR-045).
+- **Out of scope** · Google and own-server models, renaming the
   results folder, the "Older schema" offer in copies, element families whose members vary (canvas "Still open").
 
 ## Business rules
@@ -54,6 +55,12 @@ papers before paying for the whole set, follows the run, and reviews the results
   Test once a prompt version is saved, Launch once a test of that version is done. Changing the prompt text or saving a
   new version voids the test, so Test must be run again. A step that is not open shows why. A launched run keeps all
   four steps open, to read.
+- **BR-X16** · The assistant of the Prompt step makes one call to the run's model per message. It receives the extraction
+  System prompt, the schema version, the prompt as it is on the screen and the conversation; it has not seen the papers.
+  It answers with a reply and changes (a new line, one part replaced, or a whole new text). Nothing changes until the
+  expert applies a change, and nothing is kept until Save version. A change whose text is not in the prompt exactly
+  once is left out and said. The list of field ids is never changed. The cost counts for the key. The conversation is kept
+  only while the page is open.
 - **BR-X15** · With a parsing run, a quote that the plain search does not find on a page is looked for in the lines of
   the parsed paper, then in its blocks, comparing only letters and digits. The evidence gets the box of those lines
   (`lines`) or of the block (`block`). Quotes under 6 letters and digits are not looked for this way.
@@ -93,6 +100,7 @@ papers before paying for the whole set, follows the run, and reviews the results
 | AC-X23 | A run that reads parsed text; a quote that differs from the PDF in signs, spans lines, or is a table row | Extract | The evidence has the box of its lines, or of its block |
 | AC-X24 | A parsing run without `lines.json` | Extract | The lines are computed from the PDF; nothing is written in the run |
 | AC-X25 | A parsing run of the tier Advanced, with descriptions of charts | Extract | The model does not receive them; the rest of the text does not change |
+| AC-X26 | A draft with a prompt | Ask the assistant for a change | One call to the run's model with the text on the screen; a proposal; the prompt changes only with Apply; nothing is saved; 409 on a launched run |
 | AC-X22 | A parsed paper without page marks, and one not parsed | Test them | The first: the model gives page 0 and the page comes from finding the quote in the PDF; the second: 422 |
 
 ## Constraints and references

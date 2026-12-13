@@ -46,7 +46,9 @@ not change how Review reads features (ADR-012).
 - **BR-S03** · Names are not empty. Field names are unique within their group and group names unique within the schema,
   ignoring case and repeated spaces. Field ids are unique within the schema.
 - **BR-S04** · A schema only guides the model; it never rejects a value. A Category lists allowed values and may accept
-  one or several (`multiple`). A unit belongs only to a Number. A Calculated field has a formula over other fields of the
+  one or several (`multiple`). `allow_new` ("The model may suggest new values", on unless it is `false`) says what the model is
+  told to do when none fits: give the paper's own word, or leave the field out. A value outside the list is shown in
+  Review as "Check this" either way. A unit belongs only to a Number. A Calculated field has a formula over other fields of the
   same schema and is never filled by the model.
 - **BR-S05** · Edits go to the schema's draft. Nothing becomes a version until Save version, which requires
   `If-Match` equal to the current version and writes version n + 1. Version numbers are never reused.

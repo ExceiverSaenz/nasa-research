@@ -8,7 +8,7 @@
 | Path or symbol | What the LLM should review |
 |---|---|
 | `value_review/service/normalize.py` `install_normalize`, `NormalizeContext`, `Runner` | The routes OP-N01 to OP-N10, the batch workers, the apply state, Outdated on read, Results and the CSV |
-| `value_review/domain/normalize.py` | Pure functions: reviewed input (BR-N02), `as_reviewed`, formats, patterns, `draft_rule`, `is_outdated`, `answer_by_id` |
+| `value_review/domain/normalize.py` | Pure functions: reviewed input (BR-N02), `as_reviewed`, formats, patterns, `is_outdated`, `answer_by_id` |
 | `value_review/storage/normalize.py` `NormalizeStore` | `<data>/normalize/<source>/`: rule versions, values per feature, `apply.json` |
 | `value_review/schemas/normalize-rule.schema.json`, `normalize-answer.schema.json`, `normalized-values.schema.json` | The stored rule, the model's answer and the stored values |
 | `value_review/service/app.py` `create_app` | Installs Normalize after Extraction, with the Review sources (`ctx`) and the schema binding (`binding`) |

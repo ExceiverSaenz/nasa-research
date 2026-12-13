@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://value-review.invalid/schemas/assistant-answer.schema.json",
+  "title": "What the model returns when the expert talks with the assistant about a prompt or a rule (structured output, OP-X08, OP-N04, ADR-045).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reply", "changes"],
+  "properties": {
+    "reply": { "type": "string", "description": "What you say to the expert, short, in the language the expert writes in." },
+    "changes": {
+      "type": "array",
+      "description": "The changes you propose to the text; empty when you only answer.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "from", "to"],
+        "properties": {
+          "kind": { "enum": ["add", "replace", "rewrite"], "description": "add: `to` goes at the end. replace: `from` becomes `to`. rewrite: `to` is the whole new text." },
+          "from": { "type": "string", "description": "replace only: the part to change, copied exactly from the text, long enough to appear once. Otherwise empty." },
+          "to": { "type": "string", "description": "The new text. Empty in a replace: the part is removed." }
+        }
+      }
+    }
+  }
+}

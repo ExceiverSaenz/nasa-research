@@ -41,6 +41,13 @@ call's code (`key_rejected`, `rate_limited`, `timeout`, `provider_error`, `bad_a
 Saves on a launched run: 409 `run_locked`. Stale If-Match: 409 `version_conflict` `{current}`. Files:
 `<data>/extraction/runs/<id>/prompt/v<n>.json`, 20 kept, numbers never reused.
 
+## Assistant (OP-X08)
+
+`POST …/prompt/assistant` `{text, messages: [{role expert|assistant, text}]}` (1–40 messages, the last one the expert's;
+`text` is the prompt as it is on the screen) → `{reply, changes: [{kind add|replace|rewrite, from, to}], left_out, usd,
+seconds}`. One call to the run's model (answer: `assistant-answer.schema.json`); nothing is stored but the spending.
+`left_out` counts changes that cannot be applied. Errors: 400 `invalid_request`, and those of `POST …/prompt/write`.
+
 ## Papers, estimate and test (OP-X04, OP-X05)
 
 - `GET …/papers` → `{papers: [{paper, title, pages, status no_results|queued|extracting|done|failed|skipped_reviewed|not_parsed,

@@ -136,6 +136,8 @@ export const api = {
   deleteRun: async (id) => { await request(`/extraction/runs/${id}`, { method: 'DELETE' }); },
   // one call to the run's model: it writes the prompt from the System prompt and the schema; nothing is saved
   writeRunPrompt: async (id) => (await request(`/extraction/runs/${id}/prompt/write`, { method: 'POST' })).data,
+  // one message to the assistant about the prompt as it is on the screen; nothing is saved
+  askRunAssistant: async (id, body) => (await request(`/extraction/runs/${id}/prompt/assistant`, { method: 'POST', body })).data,
   runPrompt: async (id) => (await request(`/extraction/runs/${id}/prompt`)).data,
   runPromptVersions: async (id) => (await request(`/extraction/runs/${id}/prompt/versions`)).data,
   runPromptVersion: async (id, n) => (await request(`/extraction/runs/${id}/prompt/versions/${n}`)).data,
@@ -167,7 +169,7 @@ export const api = {
     (await request(`/normalize/${N(sid)}/rules/${N(fid)}/versions`, { method: 'POST', body, headers: { 'If-Match': `"${current}"` } })).data,
   restoreNormRule: async (sid, fid, n, current) =>
     (await request(`/normalize/${N(sid)}/rules/${N(fid)}/versions/${n}/restore`, { method: 'POST', headers: { 'If-Match': `"${current}"` } })).data,
-  draftNormRule: async (sid, fid) => (await request(`/normalize/${N(sid)}/rules/${N(fid)}/draft`, { method: 'POST' })).data.text,
+  askRuleAssistant: async (sid, fid, body) => (await request(`/normalize/${N(sid)}/rules/${N(fid)}/assistant`, { method: 'POST', body })).data,
   tryNormRule: async (sid, fid, body) => (await request(`/normalize/${N(sid)}/rules/${N(fid)}/try`, { method: 'POST', body })).data,
   normEstimate: async (sid, model, keyId, features) => {
     const q = new URLSearchParams({ model });

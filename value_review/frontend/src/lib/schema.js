@@ -95,6 +95,7 @@ export function updateField(content, fieldId, patch) {
       const next = { ...f, ...patch };
       if (next.type !== 'number') next.unit = '';
       if (next.type !== 'category') { next.allowed = []; next.multiple = false; }
+      if (next.type !== 'category' || next.allow_new) delete next.allow_new;   // absent: new values are accepted
       if (next.type !== 'calculated') { next.formula = ''; next.inputs = []; }
       return next;
     }),
@@ -172,12 +173,15 @@ export function problemsByItem(content, items) {
   return out;
 }
 
+// Whether the model may give a value that is not in the list of a category ("The model may suggest new values").
+export const takesNew = (field) => field.allow_new !== false;
+
 // The line the model will read for a field (canvas: "What the model will read").
 export function modelText(field) {
   const parts = [`${field.name}${field.type === 'number' && field.unit ? ` (${field.unit})` : ''}`];
   if (field.description) parts.push(field.description);
   if (field.type === 'category' && field.allowed.length) {
-    parts.push(`${field.multiple ? 'One or several of' : 'One of'}: ${field.allowed.join(', ')}. Another value may be reported if none fits.`);
+    parts.push(`${field.multiple ? 'One or several of' : 'One of'}: ${field.allowed.join(', ')}. ${takesNew(field) ? 'Another value may be reported if none fits.' : 'Only these values.'}`);
   }
   if (field.type === 'calculated') parts.push(`Calculated from ${field.formula || 'a formula'}; not read from the paper.`);
   return parts.join(' — ');
@@ -203,7 +207,7 @@ const show = {
 };
 const FIELD_KEYS = [['name', 'Name', show.text], ['description', 'Description', show.text], ['type', 'Type', show.type],
   ['unit', 'Unit', show.text], ['allowed', 'Allowed values', show.allowed], ['multiple', 'Values', show.multiple],
-  ['formula', 'Formula', show.text]];
+  ['allow_new', 'New values', (v) => (v === false ? 'Not accepted' : 'Accepted')], ['formula', 'Formula', show.text]];
 
 export function compareSchemas(older, newer) {
   const rows = [];
@@ -325,7 +329,7 @@ export function compareFields(older, newer) {
     if ((o.f.unit || '') !== (f.unit || '')) ch.push(`unit ${o.f.unit || 'none'} → ${f.unit || 'none'}`);
     if ((o.f.description || '') !== (f.description || '')) ch.push('description changed');
     if (o.f.allowed.join('|') !== f.allowed.join('|')) ch.push(`allowed values ${o.f.allowed.length} → ${f.allowed.length}`);
-    if (!!o.f.multiple !== !!f.multiple) ch.push('category options changed');
+    if (!!o.f.multiple !== !!f.multiple || takesNew(o.f) !== takesNew(f)) ch.push('category options changed');
     if (o.f.formula !== f.formula || o.f.inputs.join('|') !== f.inputs.join('|')) ch.push('formula changed');
     if (ch.length) rows.push({ kind: 'Changed', name: f.name, detail: ch.join(' · ') });
   }
