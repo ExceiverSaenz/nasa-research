@@ -3,6 +3,7 @@
 // service with the Settings separator and encoding.
 import { DCLogic } from '../dc/DcBoard.jsx';
 import { api } from '../lib/api.js';
+import { cellStatuses } from './common.js';
 
 const ST = {
   ok: ['Validated', '#17703A', ''],
@@ -48,8 +49,8 @@ export default class ResultsLogic extends DCLogic {
     // A value given for several records is in several rows: what is left out is counted by value, as the service does.
     const { outdated, rejected } = res.left_out, pending = res.left_out.to_validate + res.left_out.not_normalized;
     const left = pending + outdated + rejected;
-    const validated = res.rows.reduce((n, r) => n + r.cells.filter((c) => c.status === 'ok').length, 0);
-    const shown = res.rows.filter((r) => st.filter === 'all' || r.cells.some((c) => c.status === st.filter));
+    const validated = res.rows.reduce((n, r) => n + r.cells.filter((c) => cellStatuses(c).includes('ok')).length, 0);
+    const shown = res.rows.filter((r) => st.filter === 'all' || r.cells.some((c) => cellStatuses(c).includes(st.filter)));
     const s = st.settings || { csv_delimiter: ',', csv_encoding: 'utf8bom' };
     return {
       ...nav, hasData: cov.reviewed > 0, emptyRun: cov.reviewed === 0,
@@ -62,7 +63,7 @@ export default class ResultsLogic extends DCLogic {
       cols: res.columns.map((c) => ({ label: c.label + (c.unit ? ` (${c.unit})` : '') + ({ kept: ' · as reviewed', calc: ' · calculated' }[c.kind] || '') })),
       nCols: Math.max(1, res.columns.length), minW: 300 + 140 * res.columns.length,
       rows: shown.map((r) => ({ paper: r.paper, record: r.record,
-        cells: r.cells.map((c, i) => { const x = ST[c.status] || ST.empty; return { text: c.value, dot: x[1], look: x[2], title: c.note ? `${x[0]}: ${c.note}` : (c.status === 'ok' && res.columns[i].kind === 'calc' ? 'Calculated' : x[0]) }; }) })),
+        cells: r.cells.map((c, i) => { const x = ST[c.status] || ST.empty; return { text: c.value, dot: x[1], look: x[2], title: c.note ? `${x[0]}: ${c.note}` : (c.status === 'ok' && res.columns[i].kind === 'calc' ? 'Calculated' : cellStatuses(c).map((s) => ST[s][0]).join(', ')) }; }) })),
       noRows: shown.length === 0,
       legend: [['ok', 'Validated: exported'], ['pending', 'To validate: left out'], ['outdated', 'Outdated: left out'], ['rejected', 'Rejected: left out'], ...(res.columns.some((c) => c.kind === 'calc') ? [['calc', 'Not calculated: point at it to see why']] : [])].map(([k, label]) => ({ dot: ST[k][1], label })),
       footNote: `Features kept as is are exported as reviewed. ${cov.reviewed} of ${cov.papers} papers have a submitted version.`,

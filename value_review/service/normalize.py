@@ -800,9 +800,14 @@ def install_normalize(app, ctx: NormalizeContext):
     @app.get(f'{API}/{{sid}}/results')
     def results(sid: str):
         columns, rows, left, papers, current = results_of(sid)
+
+        def cell_out(x):   # ``statuses``: all of them, when the values of one cell have different ones
+            each = list(dict.fromkeys(p[2] for p in x['parts']))
+            return {'value': x['value'], 'status': x['status'], **({'statuses': each} if len(each) > 1 else {}),
+                    **({'note': x['note']} if x['note'] else {})}
         return {'columns': [{k: v for k, v in col.items()} for col in columns],
                 'rows': [{'paper': r['paper'], 'record': r['record'],
-                          'cells': [{'value': x['value'], 'status': x['status'], **({'note': x['note']} if x['note'] else {})} for x in r['cells']]}
+                          'cells': [cell_out(x) for x in r['cells']]}
                          for r in rows],
                 'left_out': left, 'coverage': {'papers': len(papers), 'reviewed': len(current)}}
 
