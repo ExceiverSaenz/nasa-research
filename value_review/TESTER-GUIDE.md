@@ -4,7 +4,8 @@ Thank you for testing. This tool shows each tensile value that an LLM extracted 
 came from, so an expert can accept, correct, reject or flag it, and save a reviewed version. This is an early demo:
 please use it as you would in real work and tell us everything that is slow, confusing or broken.
 
-Everything runs on your own computer. Nothing is sent anywhere, and the PDFs and LLM results are only read, never changed.
+Everything runs on your own computer. Nothing is sent anywhere unless you add an API key: then Extraction and Normalize send
+papers or values to the provider you chose. The PDFs and the LLM results you receive are only read, never changed.
 
 ## 1. What you need
 
