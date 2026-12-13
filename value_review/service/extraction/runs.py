@@ -6,6 +6,7 @@ only its name changes (BR-X06).
 """
 import shutil
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -239,10 +240,13 @@ def install_runs(app, ctx):
                 out.append(run)
         return out
 
+    @contextmanager
     def reading(set_name, name):
-        """The extractions that are reading this parsing run now: it cannot be deleted under them (BR-P18)."""
-        return [r['name'] for r in all_runs() if r['set'] == set_name and work.parsed_run(r) == name
-                and (r['status'] in ('running', 'paused') or (ctx.launcher and ctx.launcher.busy(r['id'])))]
+        """The extractions that are reading this parsing run now: it cannot be deleted under them (BR-P18). None is
+        launched, resumed or retried until the ``with`` block ends, because those hold the same lock."""
+        with ctx.lock:
+            yield [r['name'] for r in all_runs() if r['set'] == set_name and work.parsed_run(r) == name
+                   and (r['status'] in ('running', 'paused') or (ctx.launcher and ctx.launcher.busy(r['id'])))]
 
     # --- OP-X02 -----------------------------------------------------------------
     @app.get(f'{API}/sets')
