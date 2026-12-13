@@ -1145,7 +1145,7 @@ The data folder. The workspace keeps only papers and model results (Extraction r
 
 ## ADR-036 · "Draft the rule" fills a template from the patterns found; the assistant's chat comes later
 
-**Status** · Accepted (option chosen by the user on 2026-11-27)
+**Status** · Replaced by ADR-045
 **Date** · 2026-11-27
 **Reference** · BR-N05; canvas rule note Normalization 5; PEND-06
 
@@ -1442,3 +1442,29 @@ text of the PDF, which is damaged.
 - A value shared by several materials is written once, in the first row, with the others empty.
 - A language model can write text that is not in the PDF. Quotes are still looked for in the PDF (BR-X12, BR-X15).
 - Table Transformer is not needed for the table that motivated it. It was not compared on other tables.
+
+## ADR-045 · The assistants propose changes with the chosen model, and the expert applies them
+
+**Status** · Accepted (the user asked for both chats and for a rule drafted by a model)
+**Date** · 2026-12-12
+**Reference** · BR-X16, AC-X26, OP-X08, BR-N05, AC-N03, OP-N04; closes PEND-06; replaces ADR-036
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| One call per message that answers with a reply and a list of changes (chosen) | The same calls, retries, limits and spending as the rest; every change is seen before it is applied | Each message sends the text again |
+| The model returns the whole text each time | Simple | Long answers; changes the expert did not ask for are hard to see |
+| Keep the template for the first rule | No cost, no key | The same rule for every feature; the user asked for a model |
+
+### Decision and rationale
+
+Extraction uses the run's model and key; Normalize the ones chosen for the rules. The instructions come from the System
+prompt of Settings plus the format of the answer, which is fixed because the tool reads it. The service checks that each
+part to change is in the text exactly once, and the browser checks it again when the change is applied.
+
+### Consequences
+
+- Without an enabled model and a key the assistants are closed and say why; the patterns' quick actions still write a rule.
+- The conversation is not stored: leaving the page ends it. The versions of the prompt and of the rule are the record.
+- The reviewed values of a feature are sent to the provider when the expert asks for a rule, as in Apply.

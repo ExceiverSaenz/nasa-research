@@ -19,7 +19,7 @@ from value_review.tests.test_service import Base  # noqa: E402
 
 def visible(c):
     """Everything the template keeps (ids are minted again on import)."""
-    return [(g['name'], [(f['name'], f['type'], f['unit'], f['description'], f['allowed'], f['multiple'], f['formula'],
+    return [(g['name'], [(f['name'], f['type'], f['unit'], f['description'], f['allowed'], f['multiple'], f.get('allow_new', True), f['formula'],
                           (f['family'] or {}).get('name'), (f['family'] or {}).get('member')) for f in g['fields']]) for g in c['groups']]
 
 
@@ -44,7 +44,8 @@ class RoundTrip(unittest.TestCase):   # AC-S10
     def test_every_kept_attribute_survives(self):
         c = seed_content()
         c['groups'][3]['fields'][2].update(type='number', unit='MPa', description='0.2% offset proof stress')
-        c['groups'][1]['fields'][2].update(type='category', allowed=['Solution Annealed', 'Stress Relieved'], multiple=True)
+        c['groups'][1]['fields'][2].update(type='category', allowed=['Solution Annealed', 'Stress Relieved'], multiple=True, allow_new=False)
+        c['groups'][1]['fields'][3].update(type='category', allowed=['A'])
         c['groups'][2]['fields'][6].update(type='calculated', formula='Gauge length ÷ Width')
         c['groups'].append(group('g_empty', 'Notes'))
         got, summary, warnings = parse_xlsx(export_xlsx(c), 'seed.xlsx')

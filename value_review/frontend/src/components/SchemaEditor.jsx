@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import {
   addField, adoptIds, addGroup, blankField, duplicateField, findField, freeName, idsOf, moveField, moveFieldBefore, moveFieldTo, moveGroup,
-  moveGroupBefore, nextId, problemsByItem, removeField, removeGroup, renameGroup, sameName, signature, updateField,
+  moveGroupBefore, nextId, problemsByItem, removeField, removeGroup, renameGroup, sameName, signature, takesNew, updateField,
 } from '../lib/schema.js';
 import { SCHEMAS_HASH, schemaHash } from '../lib/routes.js';
 import { menuSpot, scrollClosesMenu } from '../lib/menuSpot.js';
@@ -17,7 +17,6 @@ const TYPE_LABEL = Object.fromEntries(TYPE_ORDER);
 const UNITS = ['MPa', '%', 'mm', '°C', 'h', '1/s', 'dpa', 'µm'];
 const OPS = ['÷', '×', '+', '−'];
 const COLS = 'minmax(200px, 1.4fr) 110px minmax(150px, 1.2fr) 120px';
-const PENDING = 'Pending: needs the backend';
 
 const noDesc = (f) => !(f.description || '').trim();
 const needsAttention = (f) => noDesc(f) || (f.type === 'number' && !(f.unit || '').trim());
@@ -490,7 +489,7 @@ function FieldPanel({ content, at, dup, problems, change, moreOpen, setMoreOpen,
     guide.push({ t: `Type: ${TYPE_LABEL[f.type].toLowerCase()}${f.type === 'number' ? (f.unit.trim() ? `, in ${f.unit.trim()}` : ', no unit given') : ''}`, look: { color: '#C9D6EE' } });
     if (f.type === 'category') {
       guide.push({ t: `Allowed values: ${f.allowed.length ? f.allowed.join(', ') : '(none yet)'}`, look: { color: '#C9D6EE' } });
-      guide.push({ t: 'If none fits, propose a new value.', look: { color: '#C9D6EE' } });
+      guide.push({ t: takesNew(f) ? 'If none fits, propose a new value.' : 'Only these values. If none fits, leave the field out.', look: { color: '#C9D6EE' } });
       guide.push({ t: f.multiple ? 'A value can have several categories, separated by commas.' : 'One category per value.', look: { color: '#C9D6EE' } });
     }
     guide.push(f.description.trim() ? { t: f.description.trim(), look: { color: '#C9D6EE' } } : { t: '(No description: the model will rely on the name only.)', look: { color: '#F5D58A' } });
@@ -544,8 +543,8 @@ function FieldPanel({ content, at, dup, problems, change, moreOpen, setMoreOpen,
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllowed(); } }} placeholder="Add a value" />
               <button type="button" className="st-plain" style={{ color: '#0B3D91', fontWeight: 600 }} onClick={addAllowed}>Add</button>
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 36 }} title={PENDING}>
-              <input type="checkbox" checked disabled style={{ width: 18, height: 18, accentColor: '#0B3D91' }} /><span>The model may suggest new values</span></label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 36 }}>
+              <input type="checkbox" checked={takesNew(f)} onChange={(e) => set({ allow_new: e.target.checked })} style={{ width: 18, height: 18, accentColor: '#0B3D91' }} /><span>The model may suggest new values</span></label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 36 }}>
               <input type="checkbox" checked={f.multiple} onChange={(e) => set({ multiple: e.target.checked })} style={{ width: 18, height: 18, accentColor: '#0B3D91' }} /><span>A value can have several categories</span></label>
           </div>

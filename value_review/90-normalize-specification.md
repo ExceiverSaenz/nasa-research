@@ -1,7 +1,7 @@
 # Specification · Normalize on the service
 
 **Reference** · Canvas "Extraction Review Tool", boards Normalize · rules, validate and results, and the rule notes
-Normalization 1–9 and Settings 4, 7 and 9. Decisions taken with the user on 2026-11-27 (ADR-033 to ADR-036). Contract:
+Normalization 1–9 and Settings 4, 7 and 9. Decisions taken with the user on 2026-11-27 (ADR-033 to ADR-036; the assistant, ADR-045, 2026-12-12). Contract:
 [92-normalize-interface-contract.md](92-normalize-interface-contract.md). Code: [91-normalize-repository-context.md](91-normalize-repository-context.md).
 
 ## Objective
@@ -22,7 +22,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
     - the patterns found.
   - The rule:
     - Markdown text, context, output fields, "follow the format of my examples", examples and decimals;
-    - "Draft the rule" fills a template from the patterns;
+    - the assistant drafts the rule and proposes changes to it, with the chosen model (ADR-045);
     - rule versions: view, compare, restore (`keep_rule_versions`);
     - "Try on 10 values" (not saved).
   - Apply:
@@ -33,7 +33,6 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
     - Validate: accept, accept a whole case, reject with a reason, correct, unsure;
     - Results and the CSV.
 - **Out of scope**
-  - the assistant's chat with a model;
   - Copy rules from another extraction;
   - computing calculated fields: they are shown as Calculated, with no values (OQ-N01);
   - tablet layouts;
@@ -64,7 +63,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
   - Patterns, for numbers: ± uncertainty, another unit (not the target unit), range, inequality, in words, "bal.", plain.
   - Patterns, for categories: already allowed, not allowed.
   - Each pattern comes with a real example.
-  - "Draft the rule" writes one case per pattern, plus "Anything else".
+  - The assistant makes one call to the chosen model per message (ADR-045). It receives the normalization System prompt, the feature, the patterns, up to 80 different reviewed values, the rule as it is on the screen and the conversation. It proposes changes to the text only; nothing changes until the expert applies one, and nothing is kept until Save rule. "Draft the rule" is its first message.
 - **BR-N06 · Apply.** One request per batch of at most 50 values of one feature. It carries the normalization System prompt, the feature (type, target unit, allowed values, description), the rule and the values as JSON with their ids.
   - The answer must match `normalize-answer.schema.json`.
   - From Extraction: retries, time limit, "papers at the same time" (here, batches at the same time), key limits, spending and the blocked codes.
@@ -92,7 +91,7 @@ replaces the sample boards (PEND-05, PEND-08) and works with Schema, Extraction,
 |---|---|---|---|
 | AC-N01 | An extraction with 1 of 2 papers submitted | Open Normalize | The row shows 1 of 2 and its number of values (rejected left out) |
 | AC-N02 | That extraction, bound to Tensile v1 | Open it | Features in schema order; Yield strength is Not defined, with the format MPa |
-| AC-N03 | Yield strength with "710 ± 25 MPa", "103 ksi", "600–650 MPa" | Draft the rule | One case per pattern with that example, plus "Anything else"; nothing is saved |
+| AC-N03 | Yield strength with "710 ± 25 MPa", "103 ksi", "600–650 MPa" | Draft the rule | One call to the chosen model with those patterns, examples and values; it proposes a rule; nothing is saved |
 | AC-N04 | A rule | Save twice; restore v1; save with a stale If-Match | v1, v2, then v3 = v1's content; 409 `version_conflict` `{current}`; the oldest beyond `keep_rule_versions` deleted |
 | AC-N05 | A saved rule, the fake provider, a key under its limit | Apply | The feature is done; each value has case, fields, rule version, model and System prompt version; spending grows |
 | AC-N06 | A key at its limit, or a model not enabled | Estimate / Apply | `blocked` / 409 with the code; nothing queued |

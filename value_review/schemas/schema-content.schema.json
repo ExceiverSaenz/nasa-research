@@ -53,6 +53,7 @@
           "description": "Allowed values of a category. They guide the model and never reject a value."
         },
         "multiple": { "type": "boolean", "description": "A category may take several values." },
+        "allow_new": { "type": "boolean", "description": "A category: the model may give a value that is not in `allowed` when none fits. Absent: true." },
         "formula": { "type": "string", "maxLength": 500, "description": "Formula of a calculated field, written with field names." },
         "inputs": {
           "type": "array",

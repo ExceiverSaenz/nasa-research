@@ -46,12 +46,26 @@ class Pure(unittest.TestCase):
         found = {p['key']: p['example'] for p in nz.patterns(self.FIELD, vals)}
         self.assertEqual(found, {'pm': '710 ± 25 MPa', 'plain': '455 MPa', 'unit': '103 ksi', 'range': '600–650 MPa',
                                  'ineq': '> 700 MPa', 'words': 'about 0.7 GPa'})
-        text = nz.draft_rule(self.FIELD, nz.patterns(self.FIELD, vals))
-        self.assertTrue(text.startswith('Normalize Yield strength to MPa.'))
-        for line in ('- Value ± uncertainty (e.g. 710 ± 25 MPa): Split into value and uncertainty.',
-                     '- Another unit (e.g. 103 ksi): Convert to MPa and say so.', '- Range (e.g. 600–650 MPa): Keep lower and upper bound.',
-                     '- Anything else: flag it for me and leave the value as reviewed.'):
-            self.assertIn(line, text)
+
+    def test_the_assistant_sees_the_feature_its_values_and_the_rule(self):   # AC-N03, ADR-045
+        from value_review.service.assistant import Message
+        from value_review.service.normalize import MAX_VALUES_SHOWN, assistant_request
+        rule = {'text': 'Copy it.', 'context': 'Room temperature.', 'output_fields': [{'label': 'Value', 'on': True}, {'label': 'Note', 'on': False}],
+                'examples': [{'raw': '1', 'out': '1.0'}], 'decimals': '1'}
+        vals = self.values(('710 ± 25', 'MPa'), ('710 ± 25', 'MPa'), ('103', 'ksi'), *((str(i), 'MPa') for i in range(200, 200 + MAX_VALUES_SHOWN)))
+        text = assistant_request('System.', self.FIELD, rule, vals, [Message(role='expert', text='Convert ksi')])
+        for part in ('System.', 'Target unit: MPa', '- Value ± uncertainty · 2 values, for example 710 ± 25 MPa', '- 710 ± 25 MPa · 2 values',
+                     '- … and 2 more different values', 'Context: Room temperature.', 'Output fields: Value\n', 'Decimals: 1', '1 → 1.0',
+                     '<text>\nCopy it.\n</text>', 'Convert ksi'):
+            self.assertIn(part, text)
+        self.assertNotIn('Allowed values', text)
+
+    def test_a_category_says_whether_new_values_are_accepted(self):
+        from value_review.service.normalize import build_prompt
+        cat = {'label': 'Group', 'type': 'category', 'unit': '', 'allowed': ['SS316', 'RPVS']}
+        rule = {'text': 'Map it.', 'context': '', 'output_fields': [], 'follow_examples': False, 'examples': [], 'decimals': 'paper'}
+        self.assertIn('A new value is accepted', build_prompt('S.', cat, rule, []))
+        self.assertIn('Only these values', build_prompt('S.', {**cat, 'allow_new': False}, rule, []))
 
     def test_categories_and_text(self):
         cat = {'field_id': 'g', 'label': 'Group', 'type': 'category', 'unit': '', 'allowed': ['SS316', 'RPVS']}
@@ -106,6 +120,20 @@ class Service(ExtractionBase):
     def apply(self, **extra):
         return self.c.post(f'{API}/{SID}/apply', json={'model': SONNET, **extra})
 
+    def ask(self, message, text='Copy it.', **extra):
+        return self.c.post(f'{API}/{SID}/rules/{YS}/assistant', json={'rule': {'decision': 'norm', 'text': text}, 'model': SONNET,
+                                                                      'messages': [{'role': 'expert', 'text': message}], **extra})
+
+    def test_the_assistant_is_refused_or_fails_without_changes(self):   # OP-N04
+        self.assertEqual(self.ask('Hi', model='anthropic:other').json()['error']['code'], 'model_unavailable')
+        self.assertEqual(self.ask('Hi', messages=[{'role': 'assistant', 'text': 'Hi'}]).status_code, 400)
+        self.assertEqual(self.c.post(f'{API}/{SID}/rules/nothing/assistant', json={'rule': {'decision': 'norm'}, 'model': SONNET,
+                                     'messages': [{'role': 'expert', 'text': 'Hi'}]}).status_code, 404)
+        self.assertEqual([r for r in self.fake.requests if 'prompt' in r], [])
+        self.fake.failures.append(401)
+        self.assertEqual((self.ask('Hi').status_code, self.ask('replace Copy with Keep').json()['changes']),
+                         (502, [{'kind': 'replace', 'from': 'Copy', 'to': 'Keep'}]))
+
     def idle(self):
         self.assertTrue(self.c.app.state.normalize.wait_idle(20))
         return self.c.get(f'{API}/{SID}/apply').json()
@@ -116,8 +144,12 @@ class Service(ExtractionBase):
         self.assertEqual((row['papers'], row['reviewed'], row['schema_ref']['id']), (1, 1, 'tensile-properties'))
         f = self.feature()
         self.assertEqual((f['status'], f['decision'], f['count'], f['formats'][0]['name']), ('none', 'none', 1, 'MPa'))
-        self.assertEqual(self.c.post(f'{API}/{SID}/rules/{YS}/draft').json()['text'].splitlines()[1],
-                         '- Value ± uncertainty (e.g. 710 ± 25 MPa): Split into value and uncertainty.')
+        chat = self.ask('Draft the rule.', text='')
+        self.assertEqual(chat.status_code, 200, chat.text)
+        self.assertEqual([(c['kind'], c['to'].splitlines()[1]) for c in chat.json()['changes']],
+                         [('rewrite', '- Value ± uncertainty (e.g. 710 ± 25 MPa): split into value and uncertainty.')])
+        self.assertIn('- 710 ± 25 MPa · 1 value', self.fake.requests[-1]['prompt'])
+        self.assertEqual(self.feature()['status'], 'none')   # nothing saved
         r = self.save()
         self.assertEqual((r.status_code, r.json()['n'], r.headers['etag']), (201, 1, '"1"'))
         self.assertEqual(self.feature()['status'], 'ready')

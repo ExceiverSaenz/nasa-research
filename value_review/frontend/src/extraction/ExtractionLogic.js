@@ -3,6 +3,7 @@
 // (src/boards/extraction.logic.js), which ran on sample data. Runs a poll while a test or a launch is in progress.
 import { DCLogic } from '../dc/DcBoard.jsx';
 import { api } from '../lib/api.js';
+import { addAnswer, applyChange, chatRows, costText, decide, onEnter, say, toMessages } from '../lib/assistant.js';
 import { parsingHash } from '../lib/routes.js';
 import { actualText, diffLines, estimateText, inputLabel, inputOptions, mdBlocks, paperStatus, runStatus, unreadText } from './text.js';
 
@@ -22,7 +23,7 @@ export default class ExtractionLogic extends DCLogic {
       view: 'list', loaded: false, error: '', toast: '', q: '', menu: null, dlg: null,
       runs: [], sets: [], schemas: [], models: [], keys: [], sysCurrent: null, root: '',
       runId: null, run: null, tab: 'setup', promptOpen: false,
-      prompt: { n: 0 }, instr: '', promptDirty: false, genSys: null, writing: null, pvers: [], hv: null, hvTexts: {}, hmode: 'compare',
+      prompt: { n: 0 }, instr: '', promptDirty: false, genSys: null, writing: null, chats: {}, msg: '', asking: null, pvers: [], hv: null, hvTexts: {}, hmode: 'compare',
       papers: [], pick: {}, lf: 'new', estimate: null, estimateFor: '', launchEstimate: null, again: false,
       testSel: {}, test: null,
     };
@@ -48,7 +49,7 @@ export default class ExtractionLogic extends DCLogic {
 
   // --- one run --------------------------------------------------------------------------
   async open(id, extra = {}) {
-    this.setState({ view: 'run', runId: id, tab: 'setup', menu: null, promptOpen: false, dlg: null, test: null, testSel: {}, pick: {},
+    this.setState({ view: 'run', runId: id, tab: 'setup', menu: null, promptOpen: false, dlg: null, test: null, testSel: {}, pick: {}, msg: '',
       lf: 'new', again: false, estimate: null, estimateFor: '', launchEstimate: null, hvTexts: {}, error: '', ...extra });
     await this.refresh(true);
   }
@@ -127,12 +128,41 @@ export default class ExtractionLogic extends DCLogic {
     try {
       const t = await api.writeRunPrompt(id);
       if (this.state.runId === id) {
-        const cost = t.usd == null ? '' : ` It cost about $${Math.max(t.usd, 0.01).toFixed(2)}.`;
         this.setState({ instr: t.text, genSys: t.system_prompt_version, promptDirty: true, test: null,
-          toast: `The model wrote the prompt.${cost} Read it, change what you need, then save a version.` });
+          chats: { ...this.state.chats, [id]: say(this.state.chats[id] || [], 'ai', 'I wrote the prompt on the right from the System prompt and the schema of this run. Read it and tell me what to change. You can also edit it yourself: I read the text as it is each time.') },
+          toast: `The model wrote the prompt.${costText(t.usd)} Read it, change what you need, then save a version.` });
       }
     } catch (e) { if (this.state.runId === id) this.fail(e); }
     if (this.state.writing === id) this.setState({ writing: null });
+  }
+
+  // --- the assistant ---------------------------------------------------------------------
+  // One call to the run's model per message. It only proposes: Apply changes the text, Save version keeps it. The
+  // conversation stays in this page.
+  setChat(id, chat) { this.setState({ chats: { ...this.state.chats, [id]: chat } }); }
+
+  async ask() {
+    const st = this.state, id = st.runId, text = st.msg.trim();
+    if (!text || st.asking) return;
+    const before = st.chats[id] || [], chat = say(before, 'user', text);
+    this.setState({ asking: id, msg: '', error: '' });
+    this.setChat(id, chat);
+    try {
+      const answer = await api.askRunAssistant(id, { text: st.instr, messages: toMessages(chat) });
+      this.setChat(id, addAnswer(this.state.chats[id], answer));
+    } catch (e) {
+      this.setChat(id, before);   // not answered: the message goes back to the box
+      if (this.state.runId === id) { this.setState({ msg: this.state.msg || text }); this.fail(e); }
+    }
+    this.setState({ asking: null });
+  }
+
+  accept(mid) {
+    const id = this.state.runId, chat = this.state.chats[id];
+    const next = applyChange(this.state.instr, chat.find((c) => c.id === mid).prop);
+    if (next === null) { this.setState({ toast: 'The part to change is no longer in the prompt as it was. Ask the assistant again.' }); return; }
+    this.setChat(id, decide(chat, mid, 'added'));
+    this.setState({ instr: next, promptDirty: true, test: null, toast: '' });
   }
 
   async savePrompt() {
@@ -288,6 +318,11 @@ export default class ExtractionLogic extends DCLogic {
     const writing = st.writing === r.id;
     const writeProblem = r.blocked.find((b) => WRITE_CODES.includes(b.code));
     const writeOff = writing || !!writeProblem;
+    const chat = st.chats[r.id] || [];
+    const chatWhy = locked ? 'This run has results, so its prompt is read only. Make a copy of the run to change it.'
+      : (!hasPrompt ? 'Write the first prompt on the right. Then ask here for changes.' : (writeProblem ? writeProblem.message : ''));
+    const asking = st.asking === r.id;
+    const chatOff = !!chatWhy || !!st.asking || writing;
     const tested = !!st.test && st.test.status === 'done';
     const launchState = r.status === 'running' || r.status === 'paused' ? 'active' : (['complete', 'cancelled'].includes(r.status) && !st.again ? 'done' : 'idle');
     const doneStep = { setup: !blocked, prompt: st.prompt.n > 0 && !st.promptDirty, test: tested, launch: r.status === 'complete' };
@@ -408,8 +443,10 @@ export default class ExtractionLogic extends DCLogic {
       keyName: keyObj ? `${keyObj.name} · ending in ${keyObj.last4}` : '—',
       makeCopy: () => this.duplicate(r.id, true),
 
-      chat: [], msg: '', onMsg: () => {}, send: () => {}, sendOp: 0.5, chatOff: true,
-      chatEmpty: 'The assistant that proposes changes to the prompt comes in a next version (backend pending). Edit the prompt yourself in the meantime.',
+      chat: chatRows(chat, 'prompt', { accept: (mid) => this.accept(mid), ignore: (mid) => this.setChat(r.id, decide(chat, mid, 'ignored')) }),
+      msg: st.msg, onMsg: (e) => this.setState({ msg: e.target.value }), onMsgKey: onEnter(() => { if (!chatOff) this.ask(); }), send: () => { if (!chatOff) this.ask(); },
+      chatOff, sendOff: chatOff || !st.msg.trim(), sendOp: chatOff || !st.msg.trim() ? 0.5 : 1, asking, chatModel: model ? model.name : 'the model of this run',
+      chatEmpty: chatWhy || (chat.length ? '' : 'Say what you want to change, or ask about the prompt. Each message makes one call to the model of this run, which counts for your key.'),
       promptLabel, promptNote: !hasPrompt ? 'Not written yet.' : (st.promptDirty ? 'Changes since the last saved version.' : 'Saved. A run keeps the prompt and the System prompt versions it used.'),
       canSavePrompt: st.promptDirty && !locked && !!st.instr.trim(), savePrompt: () => this.savePrompt(),
       exportPrompt: () => { if (st.prompt.n) window.location.href = api.runPromptUrl(r.id); else this.setState({ toast: 'Save the prompt first, then export it.' }); },

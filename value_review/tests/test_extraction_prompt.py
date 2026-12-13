@@ -27,7 +27,9 @@ class Writer(unittest.TestCase):
         self.assertIn('Sub-size specimens.', text)
         self.assertLess(text.index('### Results'), text.index('### Material'))
         self.assertIn('- **Yield strength** (`f_ys`) · number; unit MPa. At 0.2 % offset.', text)
-        self.assertIn('- **Class** (`f_cls`) · category; one or more of: steel, alloy', text)
+        self.assertIn('- **Class** (`f_cls`) · category; one or more of: steel, alloy; if none fits, give the paper’s own word as a new value', text)
+        strict = {**CONTENT['groups'][1]['fields'][0], 'allow_new': False}
+        self.assertIn('only these values, written exactly so; if none fits, leave the field out', field_line(strict))
         self.assertNotIn('(`f_ratio`)', text)
         self.assertIn('must not ask for these calculated fields; they are computed later: Ratio.', text)
         self.assertIn('Do not extract anything yourself.', text)
@@ -120,6 +122,45 @@ class Prompt(ExtractionBase):
         self.fake.write = lambda _request: {'prompt': '  '}
         r = self.write()
         self.assertEqual((r.status_code, r.json()['error']['code']), (502, 'bad_answer'))
+
+    def ask(self, message, text='Read the paper.\nGive the page.\n\n## Field ids\n\nIn `field_id` use: `a` Give the page.\n', **extra):
+        return self.c.post(f'{self.base}/assistant', json={'text': text, 'messages': [{'role': 'expert', 'text': message}], **extra})
+
+    def test_the_assistant_proposes_and_saves_nothing(self):   # OP-X08, AC-X26
+        self.fake.requests.clear()
+        r = self.ask('replace Give the page. with Give the page and the table.')
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()['changes'], r.json()['left_out'], r.json()['usd']),
+                         ([{'kind': 'replace', 'from': 'Give the page.', 'to': 'Give the page and the table.'}], 0, 0.008))
+        [call] = self.calls()
+        system = self.c.get('/api/v1/system-prompts/extraction').json()['text'].strip()
+        for part in (system, '(`yield_strength`)', '<text>\nRead the paper.', 'the PDF of one paper'):
+            self.assertIn(part, call['prompt'])
+        self.assertEqual(call['model'], SONNET.split(':')[1])
+        ctx = self.c.app.state.extraction
+        self.assertEqual(ctx.spending.spent(self.anthropic, ctx.month()), 0.008)
+        self.assertFalse((self.data / 'extraction' / 'runs' / self.rid / 'prompt').exists())
+        r = self.ask('replace In `field_id` use with Use')   # the list of field ids belongs to the tool
+        self.assertEqual((r.json()['changes'], r.json()['left_out']), ([], 1))
+
+    def test_a_rewrite_by_the_assistant_keeps_the_field_ids(self):
+        self.addCleanup(setattr, self.fake, 'assist', self.fake.assist)
+        self.fake.assist = lambda _request: {'reply': '', 'changes': [{'kind': 'add', 'from': '', 'to': 'x'}, {'kind': 'rewrite', 'from': '', 'to': 'Read it.'}]}
+        [change] = self.ask('Shorter').json()['changes']
+        self.assertTrue(change['to'].startswith('Read it.\n\n## Field ids\n\n'))
+        self.assertIn('`yield_strength`', change['to'])
+
+    def test_the_assistant_is_refused_on_a_launched_run_or_without_a_model(self):
+        self.assertEqual(self.ask('Hi', messages=[]).status_code, 400)
+        self.fake.requests.clear()
+        store = self.c.app.state.extraction.runs
+        run, _ = store.read(self.rid)
+        store.write({**run, 'status': 'complete', 'launched_at': '2026-11-26T10:00:00Z', 'prompt_version': 1})
+        self.assertEqual(self.ask('Hi').json()['error']['code'], 'run_locked')
+        store.write(run)
+        self.c.put('/api/v1/models', json={'enabled': [], 'default': None})
+        self.assertEqual(self.ask('Hi').json()['error']['code'], 'model_unavailable')
+        self.assertEqual(self.calls(), [])
 
     def test_versions_restore_conflict_and_export(self):   # AC-X04
         self.assertEqual(self.c.get(self.base).json()['n'], 0)

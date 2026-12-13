@@ -65,6 +65,16 @@ test('a change of type clears what only the old type uses (BR-S04)', () => {
   assert.deepEqual([c.groups[0].fields[0].formula, c.groups[0].fields[0].inputs], ['', []]);
 });
 
+test('"may suggest new values" is kept only when it is off, and only in a category', () => {
+  let c = updateField(base(), 'f_1', { type: 'category', allowed: ['SA'], allow_new: false });
+  const now = () => c.groups[0].fields[0];
+  assert.equal(now().allow_new, false);
+  c = updateField(c, 'f_1', { allow_new: true });
+  assert.equal('allow_new' in now(), false);   // the same as a field that never had it
+  c = updateField(updateField(c, 'f_1', { allow_new: false }), 'f_1', { type: 'text' });
+  assert.equal('allow_new' in now(), false);
+});
+
 test('duplicate and delete', () => {
   let c = duplicateField(base(), 'f_1', 'f_4');
   assert.equal(layout(c), 'g_1:f_1,f_4,f_2 g_2:f_3');
@@ -93,6 +103,8 @@ test('the text the model reads, and the status line', () => {
     'Yield strength (MPa) — 0.2% offset');
   assert.equal(modelText({ ...blankField('f', 'Treatment'), type: 'category', allowed: ['SA', 'SR'] }),
     'Treatment — One of: SA, SR. Another value may be reported if none fits.');
+  assert.equal(modelText({ ...blankField('f', 'Treatment'), type: 'category', allowed: ['SA', 'SR'], allow_new: false }),
+    'Treatment — One of: SA, SR. Only these values.');
   const c = base();
   assert.equal(statusLine(0, true, c), 'New · not saved · 3 fields in 2 groups');
   assert.equal(statusLine(2, false, c), 'Saved · v2 · 3 fields in 2 groups');

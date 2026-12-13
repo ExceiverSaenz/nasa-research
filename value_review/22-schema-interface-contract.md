@@ -250,7 +250,7 @@ saved).
 - **Format (normative, BR-S08)** · Sheet 1 "Schema": A1 empty, A2 "Reference"; from column B, row 1 the group name over
   each of its fields (merged cells), row 2 the field name with the unit in parentheses ("Yield strength (MPa)"), in
   schema order. Sheet "Descriptions": columns Group, Field, Unit, Description, Type, Allowed values (separated by "; "),
-  Multiple (yes/no), Formula, Family, Member; a group without fields has a row with an empty Field. A header in row 2 that
+  Multiple (yes/no), Formula, Family, Member, New values (yes/no, only for a Category; empty or no column: yes); a group without fields has a row with an empty Field. A header in row 2 that
   matches a Descriptions row exactly is the field's name (so "Aspect ratio (L/W)" is not read as a unit). The template has the header cells only.
 - **Postcondition** · None.
 

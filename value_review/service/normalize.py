@@ -1,5 +1,5 @@
 """Normalize on the service: OP-N01 to OP-N10 (92-normalize-interface-contract.md; 90-normalize-specification.md;
-ADR-033 to ADR-036).
+ADR-033 to ADR-035, ADR-045).
 
 An extraction is a Review source (a folder pair or a workspace run). Its input is the latest submitted version of each
 paper (BR-N02), read and never written. Rules, normalized values, validations and the apply's state live in
@@ -12,6 +12,7 @@ import json
 import math
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
@@ -26,11 +27,13 @@ from ..storage.normalize import FIELD_ID, NormalizeStore
 from .errors import ApiError
 from .exports import DELIMITERS, _text, cell
 from .extraction import models
+from . import assistant
 from . import sources as pairs
 from . import workspace
 
 API = '/api/v1/normalize'
 SECONDS_PER_BATCH = 20   # the estimate's time per batch before any batch has been timed
+MAX_VALUES_SHOWN = 80    # different reviewed values the assistant sees, the most frequent first
 REASONS = ['Wrong conversion', 'Value and uncertainty swapped', 'Should not be normalized', 'Wrong case for this value']
 
 
@@ -92,6 +95,14 @@ class TryIn(BaseModel):
     key_id: str | None = Field(default=None, max_length=10)
 
 
+class RuleChatIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    rule: RuleIn   # as the expert has it now, saved or not
+    messages: list[assistant.Message] = Field(min_length=1, max_length=assistant.MAX_MESSAGES)
+    model: str = Field(min_length=1, max_length=210)
+    key_id: str | None = Field(default=None, max_length=10)
+
+
 class ValidateIn(BaseModel):
     model_config = ConfigDict(extra='forbid')
     status: str = Field(pattern='^(to_validate|accepted|corrected|rejected|unsure)$')
@@ -137,6 +148,46 @@ def rule_out(field, rule, n):
                                              'saved_at', 'saved_by', 'note')}}
 
 
+# The schema's "The model may suggest new values", for a category.
+WHEN_NONE_FITS = {True: 'A new value is accepted when no allowed value fits: write it short, with flag true.',
+                  False: 'Only these values, written exactly so. When none fits, leave the value unchanged, with flag true.'}
+
+
+def assistant_request(system_text, field, rule, values, messages):
+    """What the model receives when the expert writes to the assistant about a rule (OP-N04, ADR-045): the feature, what
+    was found in its reviewed values, and the rule as it is now."""
+    def listed(rows):
+        return [f'- {name} · {n} {"value" if n == 1 else "values"}' + (f', for example {example}' if example and example != name else '')
+                for name, n, example in rows]
+    distinct = Counter(nz.shown(v['value'], v['unit']) for v in values)
+    lines = ['You help an expert write a normalization rule: how another model must rewrite the reviewed values of one feature '
+             'of tensile test papers. You only propose changes to the text of the rule; the expert decides.',
+             '', '# What the other model is told', '', system_text.strip(),
+             '', '# Feature', f'Name: {field["label"]}', f'Type: {field["type"]}', f'Target unit: {field["unit"] or "none"}']
+    if field.get('allowed'):
+        lines += ['Allowed values: ' + ', '.join(field['allowed']), WHEN_NONE_FITS[field.get('allow_new', True)]]
+    if field.get('description'):
+        lines.append(f'Description: {field["description"]}')
+    found = listed((p['name'], p['n'], p['example']) for p in nz.patterns(field, values))
+    if found:
+        lines += ['', '# Patterns found', *found]
+    shown = distinct.most_common(MAX_VALUES_SHOWN)
+    lines += ['', f'# Reviewed values ({len(values)})', *listed((value, n, '') for value, n in shown)]
+    if len(distinct) > len(shown):
+        lines.append(f'- … and {len(distinct) - len(shown)} more different values')
+    lines += ['', '# Settings of this rule', 'The expert changes these on the page, not in the text; tell them when one should change.',
+              f'Context: {rule["context"].strip() or "none"}',
+              'Output fields: ' + '; '.join(f['label'] for f in rule['output_fields'] if f['on']),
+              f'Decimals: {"as in the paper" if rule["decimals"] == "paper" else rule["decimals"]}',
+              'Examples: ' + ('; '.join(f'{e["raw"]} → {e["out"]}' for e in rule['examples']) or 'none'),
+              '', '# How a rule is written',
+              '- A first sentence that says what the feature must become.',
+              '- Then one line per case: "- <name of the case> (e.g. <a real value>): <what to do>.". Use the names of the patterns found.',
+              f'- A last case "{nz.ANYTHING[0]}", that flags the value for the expert and leaves it as reviewed.',
+              '- Use only values from the list above as examples. Never put a rule that guesses a number.', '']
+    return '\n'.join(lines) + '\n' + assistant.conversation(rule['text'], messages)
+
+
 def build_prompt(system_text, field, rule, values):
     """The text of one request (BR-N06): the System prompt, the feature, the rule, its output fields and examples, then
     the values as JSON between <values> tags. The model answers each value by its id."""
@@ -146,6 +197,7 @@ def build_prompt(system_text, field, rule, values):
         lines.append(f'Target unit: {field["unit"]}')
     if field.get('allowed'):
         lines.append('Allowed values: ' + ', '.join(field['allowed']))
+        lines.append(WHEN_NONE_FITS[field.get('allow_new', True)])
     if field.get('description'):
         lines.append(f'Description: {field["description"]}')
     lines += ['', '# Rule', rule['text'].strip()]
@@ -372,11 +424,19 @@ def install_normalize(app, ctx: NormalizeContext):
         response.headers['ETag'] = _etag(out['n'])
         return out
 
-    @app.post(f'{API}/{{sid}}/rules/{{fid}}/draft')
-    def draft(sid: str, fid: str):
-        f, c, reviewed, _current = find_field(sid, fid)
+    @app.post(f'{API}/{{sid}}/rules/{{fid}}/assistant')
+    def ask_assistant(sid: str, fid: str, body: RuleChatIn):
+        """One message to the assistant; also how the first rule is drafted. Nothing is saved or applied."""
+        assistant.check_messages(body.messages)
+        f, _c, reviewed, _current = find_field(sid, fid)
+        key_id = key_for(body.model, body.key_id)
+        blocked = ext.model_blocked(body.model, key_id)
+        if blocked:
+            raise ApiError(409, blocked[0]['code'], blocked[0]['message'], {'blocked': blocked})
         mine = [v for v in reviewed if v['feature_id'] == fid]
-        return {'text': nz.draft_rule(f, nz.patterns(f, mine))}
+        rule = body.rule.model_dump()
+        _k, system_text = runner.system_prompt()
+        return assistant.ask(ext, body.model, key_id, assistant_request(system_text, f, rule, mine, body.messages), rule['text'])
 
     # --- OP-N05 to OP-N07: estimate, apply, try ------------------------------------------
     def plan(sid, wanted=None):

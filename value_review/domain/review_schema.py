@@ -23,6 +23,7 @@ def fields_of(content):
         for f in g['fields']:
             out.append({'field_id': f['field_id'], 'label': f['name'], 'group_id': g['group_id'], 'group': g['name'],
                         'type': f['type'], 'unit': f['unit'], 'allowed': list(f['allowed']), 'multiple': f['multiple'],
+                        'allow_new': f.get('allow_new', True),
                         'description': f['description'], 'family': f['family'], 'calculated': f['type'] == 'calculated'})
     return out
 

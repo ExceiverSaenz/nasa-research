@@ -70,6 +70,22 @@ def prompt_for(request):
                       'or test condition.\n\n' + '\n'.join(fields)}
 
 
+def assist_for(request):
+    """The fake model's answer as the assistant (ADR-045). With an empty text it proposes a first rule; "replace A with B"
+    proposes that replacement; anything else proposes the message itself as a new line."""
+    text = request.rsplit('<text>\n', 1)[1].split('\n</text>', 1)[0]
+    said = json.loads(request.split('Answer the last message.\n\n', 1)[1].split('\n\n# How to answer', 1)[0])[-1]['text']
+    swap = re.fullmatch(r'replace (.+) with (.*)', said)
+    if not text.strip():
+        change = {'kind': 'rewrite', 'from': '', 'to': 'Normalize it to MPa.\n- Value ± uncertainty (e.g. 710 ± 25 MPa): '
+                                                       'split into value and uncertainty.\n- Anything else: flag it for me.'}
+    elif swap:
+        change = {'kind': 'replace', 'from': swap[1], 'to': swap[2]}
+    else:
+        change = {'kind': 'add', 'from': '', 'to': said}
+    return {'reply': 'I would change this (fake).', 'changes': [change]}
+
+
 def _values_in(prompt):
     try:
         return json.loads(prompt.split('<values>', 1)[1].split('</values>', 1)[0])
@@ -84,6 +100,7 @@ class FakeProvider:
         # or "slow" to wait ``delay`` first); then ``answer`` (a function of the PDF's sha256) gives the answer
         self.failures, self.answer, self.usage = [], answer_for, (1000, 200)
         self.normalize = normalize_for   # a function of the batch's values [{id, value, unit}], for Normalize requests
+        self.assist = assist_for   # a function of the assistant's request text
         self.write = prompt_for   # a function of the writer's request text, for "Write the prompt"
         outer = self
 
@@ -140,6 +157,8 @@ class FakeProvider:
                         answer = 'not json {'
                     elif not raw and 'results' in (schema.get('properties') or {}):
                         answer = json.dumps(outer.normalize(_values_in(text)))
+                    elif not raw and 'changes' in (schema.get('properties') or {}):
+                        answer = json.dumps(outer.assist(text))
                     elif not raw and 'prompt' in (schema.get('properties') or {}):
                         answer = json.dumps(outer.write(text))
                     else:
