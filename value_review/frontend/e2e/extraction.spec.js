@@ -124,5 +124,5 @@ test('a run can read a parsing run instead of the PDFs; papers without text are 
   await launch.getByRole('button', { name: 'Extract 1 paper' }).click();
   await expect(launch.getByRole('heading', { name: 'Run finished' })).toBeVisible({ timeout: 20000 });
   await page.goto('/#/parsing');
-  await expect(page.getByRole('button', { name: /mineru dec/ })).toContainText('1 extraction');
+  await expect(page.getByRole('button', { name: /^mineru dec/ })).toContainText('1 extraction');
 });

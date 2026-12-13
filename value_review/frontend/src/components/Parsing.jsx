@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { dateOf, parserOf, pathOf, serviceText, statusOf } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import AppHeader from './AppHeader.jsx';
-import { NewParsingDialog, ParsingJobStrip, useParsingJob } from './ParsingJob.jsx';
+import { DeleteParsingDialog, NewParsingDialog, ParsingJobStrip, useParsingJob } from './ParsingJob.jsx';
 
 const COLS = 'minmax(200px, 1.8fr) 110px minmax(150px, 1.2fr) 100px 120px minmax(160px, 1.3fr) 120px';
 const TREE = `parsed\\<set>\\<run>\\
@@ -22,6 +22,7 @@ export default function Parsing() {
   const [set, setSet] = useState(null);   // null: all sets
 
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(null);
   const reload = () => api.parsingRuns().then(setState).catch((e) => setError(e.message));
   const { state: at, look } = useParsingJob(reload);
 
@@ -59,26 +60,29 @@ export default function Parsing() {
                 {[null, ...sets].map((s) => <button key={s === null ? '/' : s} type="button" className="c-chip" aria-pressed={set === s} onClick={() => setSet(s)}>{s === null ? 'All sets' : s}</button>)}
               </div>}
             </div>
-            <div className="c-scroll"><div style={{ minWidth: 1060 }}>
-              <div className="c-grid-head" style={{ gridTemplateColumns: COLS }}>
+            <div className="c-scroll"><div style={{ minWidth: 1160 }}>
+              <div className="c-grid-head" style={{ gridTemplateColumns: COLS, paddingRight: 120 }}>
                 <span>Run</span><span>Paper set</span><span>Parser</span><span>Date</span><span>Papers</span><span>Status</span><span>Used by</span>
               </div>
               {shown.length === 0 && <div className="c-empty">No parsing runs yet. Press New parsing, or copy a run into the workspace as shown below.</div>}
               {shown.map((r) => {
                 const status = statusOf(r);
                 return (
-                  <button key={`${r.set}/${r.name}`} type="button" className="c-row" style={{ gridTemplateColumns: COLS }} onClick={() => { window.location.hash = parsingHash(r.set, r.name); }}>
-                    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                      <span className="c-ell" style={{ fontWeight: 500, color: '#0B3D91' }}>{r.name}</span>
-                      <span className="c-ell c-mono" style={{ fontSize: 12, color: '#4A5568' }}>{pathOf(r)}</span>
-                    </span>
-                    <span className="c-ell">{r.set}</span>
-                    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><span className="c-ell">{parserOf(r)}</span><span style={{ fontSize: 12, color: '#4A5568' }}>{r.version || 'Unknown version'}</span></span>
-                    <span className="c-muted">{dateOf(r)}</span>
-                    <span className="c-muted">{r.parsed} of {r.pdfs} PDFs</span>
-                    <span className="c-status"><span className="c-dot" aria-hidden="true" style={{ background: status.dot }} />{status.text}</span>
-                    <span className="c-muted">{r.used_by.length ? `${r.used_by.length} ${r.used_by.length === 1 ? 'extraction' : 'extractions'}` : 'Not used yet'}</span>
-                  </button>
+                  <div key={`${r.set}/${r.name}`} className="pa-run">
+                    <button type="button" className="c-row" style={{ gridTemplateColumns: COLS }} onClick={() => { window.location.hash = parsingHash(r.set, r.name); }}>
+                      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                        <span className="c-ell" style={{ fontWeight: 500, color: '#0B3D91' }}>{r.name}</span>
+                        <span className="c-ell c-mono" style={{ fontSize: 12, color: '#4A5568' }}>{pathOf(r)}</span>
+                      </span>
+                      <span className="c-ell">{r.set}</span>
+                      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><span className="c-ell">{parserOf(r)}</span><span style={{ fontSize: 12, color: '#4A5568' }}>{r.version || 'Unknown version'}</span></span>
+                      <span className="c-muted">{dateOf(r)}</span>
+                      <span className="c-muted">{r.parsed} of {r.pdfs} PDFs</span>
+                      <span className="c-status"><span className="c-dot" aria-hidden="true" style={{ background: status.dot }} />{status.text}</span>
+                      <span className="c-muted">{r.used_by.length ? `${r.used_by.length} ${r.used_by.length === 1 ? 'extraction' : 'extractions'}` : 'Not used yet'}</span>
+                    </button>
+                    <span className="pa-run-end"><button type="button" className="c-btn danger" aria-label={`Delete ${r.name} of ${r.set}`} disabled={Boolean(at && at.job && at.job.running && at.job.set === r.set && at.job.name === r.name)} onClick={() => setDeleting(r)}>Delete</button></span>
+                  </div>
                 );
               })}
             </div></div>
@@ -90,6 +94,7 @@ export default function Parsing() {
             </div>
             <pre>{TREE}</pre>
           </section>
+          {deleting && <DeleteParsingDialog run={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); look(); reload(); }} />}
           {adding && <NewParsingDialog runs={runs} service={at.service} onClose={() => setAdding(false)} onStarted={() => { setAdding(false); look(); reload(); }} />}
         </>}
       </main>

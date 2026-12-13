@@ -20,7 +20,7 @@ of it is used.
 ## Business rules
 
 - **BR-P01** · Opening the tab, a run or a paper only reads. Nothing is written in the workspace and no parser is
-  imported. Only New parsing writes (BR-P08 to BR-P14).
+  imported. Only New parsing (BR-P08 to BR-P14) and deleting a run (BR-P18) write.
 - **BR-P02** · A run is a folder `parsed\<set>\<run>\`. Its papers are its subfolders named by a number, together with
   the PDFs of `papers\<set>\`.
 - **BR-P03** · Each paper has one state:
@@ -29,7 +29,7 @@ of it is used.
   |---|---|---|
   | `ok` | Parsed | It has text, and its PDF matches the manifest or there is no manifest |
   | `stale` | Out of date | The sha256 of the PDF is not the one in `manifest.json` |
-  | `missing` | Not parsed | The PDF has no folder in the run |
+  | `missing` | Pending | The PDF has no folder in the run |
   | `incomplete` | No text file | The folder has no `markdown.md` |
   | `no_pdf` | No PDF | The folder's PDF is not in the paper set |
 

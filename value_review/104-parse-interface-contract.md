@@ -15,6 +15,9 @@
   `tier` is `flash`, `basic`, `standard` or `advanced`; without it, the run's own, or `advanced` for a new run.
   Without `papers`, every PDF of the set that has no folder in the run.
 - **`POST /parsing-jobs/stop`** (OP-P06) → `{job}`.
+- **`GET /parsing-sets/{set}`** (OP-P08) → `{set, papers: [{paper, title}]}`, the PDFs that can be parsed, in number order.
+  `title` comes from another parsing run of the set, or is null.
+- **`DELETE /parsing/{set}/{run}`** (OP-P09) → 204. Moves the run to `parsed/.deleted/<set>/<run> <date>/`.
 
 | Condition | Observable |
 |---|---|
@@ -24,6 +27,9 @@
 | A job is running | 409 `parsing_running` |
 | A run with that name was copied in; the run has another version | 409 `name_taken`, `other_version` |
 | Another tier than the run's; a tier the service cannot run now | 409 `other_tier`, `tier_not_ready` |
+| Delete a run that does not exist | 404 `parsing_not_found` |
+| Delete a run being parsed, or read by an extraction that is running or paused | 409 `parsing_running`, `parsing_in_use` |
+| A new run with the name of a deleted one that an extraction read | 409 `name_taken` |
 | No paper is missing | 409 `nothing_to_parse` |
 
 ## Files written in `parsed/<set>/<run>/`

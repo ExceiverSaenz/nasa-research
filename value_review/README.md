@@ -79,7 +79,9 @@ Their images take several GB and the first build can take an hour. With an NVIDI
 docker compose -f value_review/compose.yaml -f value_review/compose.gpu.yaml --profile parser up -d --build
 ```
 
-You choose the tier of each run. Advanced is the default:
+You choose which papers to parse; the others stay pending and can be parsed later. Deleting a run moves it to
+`parsed\.deleted\` in the workspace, where its space is freed by hand. You also choose the tier of each run. Advanced is the
+default:
 
 | Tier | What reads the paper |
 |---|---|

@@ -134,6 +134,23 @@ class ReadParsed(ExtractionBase):
         self.assertEqual(self.codes(self.c.get(base).json()), ['parsing_not_found'])
         self.assertEqual(self.c.post(f'{base}/launch', json={}).json()['error']['code'], 'parsing_not_found')
 
+    def test_a_parsing_run_being_read_is_not_deleted(self):   # AC-P22
+        _run, base = self.ready()
+        ctx = self.c.app.state.extraction
+        original, seen = ctx.launcher.next_paper, []
+
+        def try_it(rid):
+            seen.append(self.c.delete('/api/v1/parsing/tensile/mineru dec').json()['error']['code'])
+            return original(rid)
+        ctx.launcher.next_paper = try_it
+        self.c.post(f'{base}/launch', json={'papers': ['7']})
+        self.assertEqual(self.idle(base)['counts']['done'], 1)
+        self.assertEqual(seen[0], 'parsing_in_use')
+        self.assertEqual(self.c.delete('/api/v1/parsing/tensile/mineru dec').status_code, 204)   # finished: it can be
+        result = self.root / 'results' / 'tensile' / 'sonnet-test' / '7-pdf_with_feature_guide.json'
+        self.assertTrue(result.is_file())
+        self.assertIn('is not in the workspace', json.dumps(self.c.post(f'{base}/copy').json()['blocked']))
+
     def test_a_text_lost_while_the_run_waits_fails_that_paper(self):   # BR-X08
         _run, base = self.ready()
         ctx = self.c.app.state.extraction

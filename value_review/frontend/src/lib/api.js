@@ -99,6 +99,9 @@ export const api = {
   // Parsing runs of parsed/<set>/<run>/ (102-parsing-interface-contract.md) and the job that makes one (104).
   parsingRuns: async () => (await request('/parsing')).data,
   parsingRun: async (set, run) => (await request(`/parsing/${encodeURIComponent(set)}/${encodeURIComponent(run)}`)).data,
+  // Moves the run to parsed/.deleted/ (OP-P09).
+  deleteParsing: async (set, run) => { await request(`/parsing/${encodeURIComponent(set)}/${encodeURIComponent(run)}`, { method: 'DELETE' }); },
+  setPapers: async (set) => (await request(`/parsing-sets/${encodeURIComponent(set)}`)).data.papers,
   parsedPaper: async (set, run, paper) => (await request(`/parsing/${encodeURIComponent(set)}/${encodeURIComponent(run)}/papers/${encodeURIComponent(paper)}`)).data,
   parsedImageUrl: (set, run, paper, name) => `${BASE}/parsing/${[set, run].map(encodeURIComponent).join('/')}/papers/${encodeURIComponent(paper)}/images/${encodeURIComponent(name)}`,
   parsingJob: async () => (await request('/parsing-jobs')).data,

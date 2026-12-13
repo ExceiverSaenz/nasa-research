@@ -28,9 +28,9 @@ test.describe('with a workspace', () => {
     await tabs.getByRole('link', { name: 'Schema' }).click();
     await tabs.getByRole('link', { name: 'Parsing' }).click();
     await expect(tabs.getByRole('link', { name: 'Parsing' })).toHaveAttribute('aria-current', 'page');
-    const row = page.getByRole('button', { name: /mineru dec/ });
+    const row = page.getByRole('button', { name: /^mineru dec/ });
     await expect(row).toContainText('2 of 3 PDFs');
-    await expect(row).toContainText('1 out of date, 1 not parsed');
+    await expect(row).toContainText('1 out of date, 1 pending');
     await row.click();
 
     await expect(page).toHaveURL(/#\/parsing\/tensile\/mineru%20dec$/);
@@ -43,7 +43,7 @@ test.describe('with a workspace', () => {
     await panel.getByRole('button', { name: 'Markdown', exact: true }).click();
     await expect(panel.getByRole('region', { name: 'markdown.md' })).toContainText('<b>Yield</b> strength 250 MPa');   // as text
     await expect(panel).not.toContainText('The PDF changed');
-    await papers.getByRole('button', { name: 'Not parsed 1' }).click();
+    await papers.getByRole('button', { name: 'Pending 1' }).click();
     await papers.getByRole('button', { name: /^9/ }).click();
     await expect(panel).toContainText('papers\\tensile\\9.pdf has no folder in this run.');
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Parsing' }).click();
@@ -106,26 +106,54 @@ test.describe('with a workspace', () => {
     await expect(dialog.getByLabel('Tier')).toHaveValue('advanced');
     await dialog.getByLabel('Tier').selectOption('standard');
     await expect(dialog).toContainText('A language model reads formulas');
+    await dialog.getByRole('button', { name: 'Parse', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Choose at least one paper.');
+    await dialog.getByRole('checkbox', { name: /^7\.pdf/ }).check();
+    await dialog.getByRole('checkbox', { name: /^9\.pdf/ }).check();
     await dialog.getByLabel('Name of the run').fill('a/b');
-    await dialog.getByRole('button', { name: 'Parse' }).click();
+    await dialog.getByRole('button', { name: 'Parse 2 papers' }).click();
     await expect(dialog.getByRole('alert')).toContainText('needs a name that a folder can have');
     await dialog.getByLabel('Name of the run').fill('first run');
-    await dialog.getByRole('button', { name: 'Parse' }).click();
+    await dialog.getByRole('button', { name: 'Parse 2 papers' }).click();
     await expect(dialog).toBeHidden();
     const job = page.getByRole('region', { name: 'Parsing in progress' });
-    await expect(job).toContainText('Finished · 3 of 3 papers parsed');
-    const row = page.getByRole('button', { name: /first run/ });
+    await expect(job).toContainText('Finished · 2 of 2 papers parsed');
+    const row = page.getByRole('button', { name: /^first run/ });
     await expect(row).toContainText('MinerU · standard');
-    await expect(row).toContainText('Complete');   // the list was read again by itself
+    await expect(row).toContainText('1 pending');   // the list was read again by itself
     expect(fs.existsSync(path.join(ws, 'parsed', 'tensile', 'first run', '7', 'lines.json'))).toBe(true);
 
     fs.copyFileSync(path.join(ws, 'papers', 'tensile', '7.pdf'), path.join(ws, 'papers', 'tensile', '10.pdf'));
     await row.click();
-    await expect(page.locator('main')).toContainText('1 PDF is not in this run.');
-    await page.getByRole('button', { name: 'Parse it' }).click();
+    await expect(page.locator('main')).toContainText('2 papers are pending.');
+    const papers = page.getByRole('region', { name: 'Papers', exact: true });
+    await expect(papers.getByRole('button', { name: /^8/ })).toContainText('Pending');
+    await page.getByRole('button', { name: 'Choose papers to parse' }).click();
+    const pending = page.getByRole('dialog', { name: 'Parse pending papers' });
+    await expect(pending.getByRole('checkbox')).toHaveCount(2);
+    await pending.getByRole('checkbox', { name: /^10\.pdf/ }).check();
+    await pending.getByRole('button', { name: 'Parse 1 paper' }).click();
     await expect(page.getByRole('region', { name: 'Parsing in progress' })).toContainText('Finished · 1 of 1 papers parsed');
-    await expect(page.getByRole('region', { name: 'Papers', exact: true }).getByRole('button', { name: /^10/ })).toContainText('Parsed');
-    await expect(page.locator('main')).not.toContainText('not in this run.');
+    await expect(papers.getByRole('button', { name: /^10/ })).toContainText('Parsed');
+    await expect(page.locator('main')).toContainText('1 paper is pending.');
+
+    // delete it from its page; then another one from the list
+    await page.getByRole('button', { name: 'Delete run' }).click();
+    const ask = page.getByRole('dialog', { name: 'Delete “first run”?' });
+    await expect(ask).toContainText('The PDFs are not changed.');
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    expect(fs.existsSync(path.join(ws, 'parsed', 'tensile', 'first run'))).toBe(true);
+    await page.getByRole('button', { name: 'Delete run' }).click();
+    await ask.getByRole('button', { name: 'Delete run' }).click();
+    await expect(page).toHaveURL(/#\/parsing$/);
+    await expect(page.locator('main')).toContainText('No parsing runs yet.');
+    fs.mkdirSync(path.join(ws, 'parsed', 'tensile', 'copied', '7'), { recursive: true });
+    await page.reload();
+    await page.getByRole('button', { name: 'Delete copied of tensile' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete run' }).click();
+    await expect(page.locator('main')).toContainText('No parsing runs yet.');
+    expect(fs.readdirSync(path.join(ws, 'parsed', '.deleted', 'tensile'))).toHaveLength(2);
+    expect(fs.existsSync(path.join(ws, 'papers', 'tensile', '7.pdf'))).toBe(true);
   });
 });
 

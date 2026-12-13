@@ -10,8 +10,8 @@ extraction that reads the run can show where each quoted text is.
 
 ## Scope
 
-- **In scope** · New parsing (a paper set, a tier and a name), its progress, stopping it, parsing the papers missing from a run
-  made here, the boxes of the lines, and the MinerU service as its own container.
+- **In scope** · New parsing (a paper set, a tier and a name), its progress, stopping it, choosing the papers,
+  parsing the pending ones later, deleting a run, the boxes of the lines, and the MinerU service as its own container.
 - **Out of scope** · Other parsers, more than one job at a time, drawing the boxes on the page,
   and the internal evidence of MinerU (scores and polygons of OCR, decisions about tables).
 
@@ -34,6 +34,13 @@ extraction that reads the run can show where each quoted text is.
 - **BR-P17** · A tier that cannot run now is shown as not available. When Advanced is not available, the most careful tier
   that is, is chosen in the dialog, where the expert sees it. The service never uses another tier than the one asked for.
 
+- **BR-P18** · Any run can be deleted, after a confirmation that says which extractions read it. It moves to
+  `parsed\.deleted\<set>\` with the date added to its name, and no page lists it; taking it back or freeing its space is
+  done by hand. A run being parsed, or read by an extraction that has not ended, is not deleted. The PDFs and the results
+  do not change. A new run cannot take the name of one that an extraction read and is gone.
+- **BR-P19** · The expert chooses which papers of the set a run parses; none is chosen at first. The others stay pending
+  and can be parsed later, some or all.
+
 ## Acceptance criteria
 
 | ID | Given | When | Then |
@@ -48,6 +55,9 @@ extraction that reads the run can show where each quoted text is.
 | AC-P16 | An answer with other file names | Parse | Only the known names are saved, inside the paper's folder |
 | AC-P19 | The service with every tier | New parsing | Advanced is chosen; the run records the tier picked and adds papers with it |
 | AC-P20 | The language model is not running | New parsing, or a request for Advanced | Standard and Advanced are not available and the page says why; the request is refused and nothing is made |
+| AC-P21 | A set with PDFs | New parsing with some of them | Only those are sent; the others show as Pending and can be chosen later |
+| AC-P22 | A run being parsed, or read by an extraction in progress | Delete it | Refused with the reason; nothing moves |
+| AC-P23 | A finished or copied run | Delete it and confirm | It leaves the list and is whole in `parsed\.deleted\`; a name that an extraction read is not used again |
 
 ## Open questions
 

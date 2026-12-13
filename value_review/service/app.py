@@ -910,7 +910,7 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
 
     # --- Parsing: what parsed/ holds, and making a run (102-parsing-interface-contract.md, 104-parse-interface-contract.md)
     install_parsing(app, config)
-    install_parsing_jobs(app, config, clock)
+    install_parsing_jobs(app, config, clock, lambda set_name, name: app.state.extraction.reading(set_name, name))
 
     # --- Extraction (72-extraction-interface-contract.md) ------------------------------------------
     extraction = ExtractionContext(config=config, settings_now=settings_now, clock=clock,

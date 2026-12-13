@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dateOf, jobText, newRunName, noteOf, parserOf, firstTier, serviceText, sizeOf, statusOf } from './parsing.js';
+import { deleteText, dateOf, jobText, newRunName, noteOf, parserOf, firstTier, serviceText, sizeOf, statusOf } from './parsing.js';
 import { parseRoute, parsingHash, sectionOf } from './routes.js';
 
 const run = { set: 'tensile', name: 'm', parser: 'mineru', variant: 'pipeline', created_at: null, parsed: 2, stale: 0, missing: 0, incomplete: 0, no_pdf: 0, problem: null };
@@ -8,7 +8,7 @@ const run = { set: 'tensile', name: 'm', parser: 'mineru', variant: 'pipeline', 
 test('parsing: the status of a run says first what needs attention', () => {
   assert.equal(statusOf(run).text, 'Complete');
   assert.equal(statusOf({ ...run, parsed: 0 }).text, 'Empty');
-  assert.equal(statusOf({ ...run, missing: 3, stale: 1 }).text, '1 out of date, 3 not parsed');
+  assert.equal(statusOf({ ...run, missing: 3, stale: 1 }).text, '1 out of date, 3 pending');
   assert.equal(statusOf({ ...run, problem: 'x' }).text, 'No paper set');
 });
 
@@ -50,4 +50,12 @@ test('parsing: a new run gets a free name', () => {
   const runs = [{ set: 'a', name: 'MinerU 2026-12-12' }, { set: 'b', name: 'mineru 2026-12-12 (2)' }];
   assert.equal(newRunName(runs, 'a', '2026-12-12'), 'mineru 2026-12-12 (2)');
   assert.equal(newRunName(runs, 'c', '2026-12-12'), 'mineru 2026-12-12');
+});
+
+test('deleting a run says what happens to the extractions that read it', () => {
+  const gone = { set: 'tensile', parsed: 1, used_by: [] };
+  assert.equal(deleteText(gone).length, 2);
+  assert.match(deleteText(gone)[0], /^1 parsed paper of tensile\./);
+  assert.match(deleteText({ ...gone, used_by: ['a', 'b'] })[1], /^2 extractions read this run: a, b\./);
+  assert.ok(deleteText(gone)[1].includes('parsed\\.deleted\\tensile\\'));
 });
