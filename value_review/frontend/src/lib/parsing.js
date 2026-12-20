@@ -7,7 +7,7 @@ export const STATE = {
   no_pdf: { text: 'No PDF', dot: '#B42318' },
 };
 
-const PARSERS = { mineru: 'MinerU', docling: 'Docling' };
+const PARSERS = { mineru: 'MinerU', docling: 'Docling', 'paddleocr-vl': 'PaddleOCR-VL' };
 // The tiers of MinerU 4 (ADR-044), as New parsing offers them: the most careful one first.
 export const TIERS = [
   ['advanced', 'Advanced', 'The most careful and the slowest. A language model also reads the page layout, and describes images and charts. Check any number it reads from a chart.'],
@@ -15,8 +15,17 @@ export const TIERS = [
   ['basic', 'Basic', 'Small models only. Faster; tables with shared cells may come out wrong.'],
   ['flash', 'Flash', 'The fastest, for a quick look. Takes the text of the PDF, or reads the page when it is a scan.'],
 ];
+// PaddleOCR-VL 1.8 with the table check (107-paddle-specification.md, ADR-049).
+export const PADDLE_TIERS = [
+  ['vl-1.8', 'VL 1.8', 'PaddleOCR-VL 1.8 reads every page. Each table is checked against the text of the PDF and, where the service has them, three other table readers; a cell they agree on is corrected, and what could not be checked is kept in tables.json, marked.'],
+];
+// The parsers New parsing offers: the key of POST /parsing-jobs, the name, the `parser` of run.json, the tiers.
+export const CHOICES = [['mineru', 'MinerU', 'mineru', TIERS], ['paddle', 'PaddleOCR-VL', 'paddleocr-vl', PADDLE_TIERS]];
+export const choiceOf = (key) => CHOICES.find(([id]) => id === key) || CHOICES[0];
+// The key of the parser that made a run (run.json `parser`); MinerU for runs that do not say.
+export const parserKeyOf = (run) => (CHOICES.find(([, , name]) => name === (run.parser || '').toLowerCase()) || CHOICES[0])[0];
 // The tier New parsing starts with: the one of Settings when the service can run it, else the most careful one it can run.
-export const firstTier = (service, wanted) => (service.tiers.includes(wanted) ? wanted : (TIERS.find(([id]) => service.tiers.includes(id)) || TIERS[0])[0]);
+export const firstTier = (service, wanted, tiers = TIERS) => (service.tiers.includes(wanted) ? wanted : (tiers.find(([id]) => service.tiers.includes(id)) || tiers[0])[0]);
 
 export const parserOf = (run) => (run.parser ? [PARSERS[run.parser.toLowerCase()] || run.parser, run.variant].filter(Boolean).join(' · ') : 'Unknown parser');
 export const pathOf = (run) => `parsed\\${run.set}\\${run.name}\\`;
@@ -58,14 +67,19 @@ export function deleteText(run) {
     `The folder is moved to parsed\\.deleted\\${run.set}\\ in the workspace. To get it back, move it out of there by hand; to free its space, delete it there.`].filter(Boolean);
 }
 
-// The MinerU service in one line (GET /parsing-jobs).
-export function serviceText(service) {
-  if (!service.configured) return 'No MinerU service is set, so this tool cannot parse. Runs made elsewhere can be copied in.';
-  if (!service.ready) return 'The MinerU service is not answering. It may be starting, or it is not installed (README, Parsing with MinerU).';
+// A parser's service in one line (GET /parsing-jobs). `key`: mineru or paddle.
+export function serviceText(service, key = 'mineru') {
+  const [, label, , tiers] = choiceOf(key);
+  if (!service.configured) return key === 'mineru' ? 'No MinerU service is set, so this tool cannot parse. Runs made elsewhere can be copied in.' : `No ${label} service is set.`;
+  if (!service.ready) return `The ${label} service is not answering. It may be starting, or it is not installed (README, Parsing with ${label}).`;
   const where = !service.device || service.device === 'cpu' ? 'without a GPU, so it is slow' : `on ${service.device}`;
-  const missing = TIERS.filter(([id]) => !service.tiers.includes(id)).map(([, name]) => name);
-  return `${parserOf(service)} ${service.version} is ready ${where}.${missing.length ? ` ${missing.join(' and ')} cannot run now: the language model they need is not running.` : ''}`;
+  const missing = tiers.filter(([id]) => !service.tiers.includes(id)).map(([, name]) => name);
+  const why = key === 'mineru' ? 'the language model they need is not running' : 'its model is not running';
+  return `${parserOf(service)} ${service.version} is ready ${where}.${missing.length ? ` ${missing.join(' and ')} cannot run now: ${why}.` : ''}`;
 }
+
+// Every parser's service of GET /parsing-jobs, also from a service that gives only MinerU's. MinerU's is `service`.
+export const servicesOf = (state) => ({ ...(state.services || {}), mineru: state.service });
 
 // The job in one line: what is being parsed, or how the last one ended.
 export function jobText(job) {
@@ -75,11 +89,11 @@ export function jobText(job) {
   return `${job.problem || (job.done + failed < job.total ? 'Stopped' : 'Finished')} · ${job.done} of ${job.total} papers parsed${tail}`;
 }
 
-// A free name for a new run: "mineru 2026-12-12", then "mineru 2026-12-12 (2)".
-export function newRunName(runs, set, today) {
+// A free name for a new run: "mineru 2026-12-12", then "mineru 2026-12-12 (2)"; "paddle 2026-12-12" for Paddle.
+export function newRunName(runs, set, today, key = 'mineru') {
   const taken = new Set(runs.filter((r) => r.set === set).map((r) => r.name.toLowerCase()));
   for (let i = 1; ; i += 1) {
-    const name = `mineru ${today}${i > 1 ? ` (${i})` : ''}`;
+    const name = `${key} ${today}${i > 1 ? ` (${i})` : ''}`;
     if (!taken.has(name)) return name;
   }
 }
@@ -88,3 +102,14 @@ export function newRunName(runs, set, today) {
 export const flashNotice = (tier) => (tier === 'flash'
   ? 'These values come from text read with Flash, the fastest way of Parsing. It can have wrong characters, mostly in scanned papers. Compare each value with the page.'
   : null);
+
+// What Paddle's table check did on a paper, in one line (OP-P07 `table_check`, 107); null when the paper has none.
+export function tableCheckText(check) {
+  if (!check) return null;
+  if (!check.tables) return 'No table was found in this paper.';
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const who = check.readers.length ? `with the PDF text and ${check.readers.length === 1 ? 'one table reader' : `${check.readers.length} table readers`}` : 'with the PDF text only: no table reader answered';
+  const done = [check.corrected && n(check.corrected, 'cell corrected', 'cells corrected'), check.checked && n(check.checked, 'cell checked by every reader', 'cells checked by every reader'),
+    check.removed_rows && n(check.removed_rows, 'row removed', 'rows removed')].filter(Boolean);
+  return `${n(check.tables, 'table', 'tables')} checked ${who}. ${done.length ? `${done.join(', ')}. ` : ''}${check.marked ? `${n(check.marked, 'cell', 'cells')} could not be checked: compare ${check.marked === 1 ? 'it' : 'them'} with the page.` : 'Every cell was checked.'}`;
+}

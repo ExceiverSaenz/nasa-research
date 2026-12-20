@@ -1,0 +1,158 @@
+"""The Paddle service (108-paddle-service-contract.md; ADR-049): one PDF in, PaddleOCR-VL 1.8's output with its tables
+checked out. It keeps nothing.
+
+    GET  /health              who it is, the tier it can run now, and which table readers answer
+    POST /parse?tier=vl-1.8   the body is a PDF; the answer is a zip with markdown.md, middle.json, images/ and tables.json
+
+The model runs behind `paddleocr genai_server` at PADDLE_MODEL_URL; the table readers at PADDLE_TELEOCR_URL,
+PADDLE_MINERU_VL_URL and PADDLE_CHANDRA_URL (table_readers/). It is the only program that imports Paddle and PyMuPDF.
+It has no password: publish it on a private network only.
+"""
+import importlib.metadata
+import io
+import json
+import logging
+import os
+import tempfile
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+DPI = 200
+os.environ.setdefault('PADDLE_PDX_PDF_RENDER_SCALE', str(DPI / 72))   # the pages Paddle reads, as measured
+
+import fitz  # noqa: E402
+import httpx  # noqa: E402
+import pypdfium2  # noqa: E402
+from fastapi import FastAPI, Request  # noqa: E402
+from fastapi.concurrency import run_in_threadpool  # noqa: E402
+from fastapi.responses import JSONResponse, Response  # noqa: E402
+
+from paddle_service import document  # noqa: E402
+
+NAME, TIER = 'paddleocr-vl', 'vl-1.8'
+VERSION = '1.8+paddleocr-' + importlib.metadata.version('paddleocr')
+MAX_PDF_BYTES = 100 * 1024 * 1024
+MODEL_URL = os.environ.get('PADDLE_MODEL_URL', '').rstrip('/')
+READERS = {'teleocr': os.environ.get('PADDLE_TELEOCR_URL', ''), 'mineru': os.environ.get('PADDLE_MINERU_VL_URL', ''),
+           'chandra': os.environ.get('PADDLE_CHANDRA_URL', '')}
+READERS = {k: v.rstrip('/') for k, v in READERS.items() if v.strip()}
+READER_MINUTES = float(os.environ.get('PADDLE_READER_MINUTES', '10'))
+SETTINGS = dict(use_layout_detection=True, use_layout_deform=True, use_chart_recognition=True, use_seal_recognition=True,
+                temperature=0.0, max_new_tokens=8192)
+SPOT = dict(use_layout_detection=False, prompt_label='spotting', temperature=0.0, max_new_tokens=12000)
+
+app = FastAPI(openapi_url=None)
+one_at_a_time = threading.Lock()
+state = {'model': False, 'readers': {k: None for k in READERS}}
+log = logging.getLogger('uvicorn.error')
+_pipe = []
+
+
+def pipeline():
+    if not _pipe:
+        from paddleocr import PaddleOCRVL
+        _pipe.append(PaddleOCRVL(pipeline_version='v1.8', vl_rec_backend='vllm-server', vl_rec_server_url=f'{MODEL_URL}/v1',
+                                 use_layout_deform=True, use_chart_recognition=True, use_seal_recognition=True))
+    return _pipe[0]
+
+
+def watch():
+    """Asks the model and the readers every few seconds, beside the requests."""
+    while True:
+        try:
+            state['model'] = bool(MODEL_URL) and httpx.get(f'{MODEL_URL}/v1/models', timeout=5).status_code == 200
+        except (httpx.HTTPError, httpx.InvalidURL):
+            state['model'] = False
+        for name, url in READERS.items():
+            try:
+                got = httpx.get(f'{url}/health', timeout=5).json()
+                state['readers'][name] = got.get('model') if got.get('ready') else None
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError, AttributeError):
+                state['readers'][name] = None
+        time.sleep(5)
+
+
+def post_reader(url, png):
+    answer = httpx.post(f'{url}/tables', content=png, headers={'Content-Type': 'image/png'},
+                        timeout=httpx.Timeout(READER_MINUTES * 60, connect=10))
+    answer.raise_for_status()
+    return [(t['bbox'], t['html']) for t in answer.json()['tables']]
+
+
+def parse(pdf):
+    with one_at_a_time, tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / 'paper.pdf'
+        path.write_bytes(pdf)
+        pipe = pipeline()
+        res = list(pipe.predict(str(path), **SETTINGS))
+        pages = [r.json['res'] for r in res]
+        spotting = [r.json['res'] for r in pipe.predict(str(path), **SPOT)]
+        rendered = pypdfium2.PdfDocument(pdf)
+
+        def render(pg):
+            out = io.BytesIO()
+            rendered[pg - 1].render(scale=DPI / 72).to_pil().save(out, format='PNG')
+            return out.getvalue()
+        readers = {k: state['readers'].get(k) for k in ('teleocr', 'mineru', 'chandra')}
+        live = {k: READERS[k] for k, model in readers.items() if model}
+        with fitz.open(stream=pdf, filetype='pdf') as doc:
+            corrected, report = document.check_tables(pages, spotting, doc, document.ask_readers(live, render, post_reader), readers)
+        rendered.close()
+        for (n, j), html in corrected.items():
+            res[n]['parsing_res_list'][j].content = html
+        for r in res:   # chart and seal readings can be invented: never in the Markdown
+            for b in r['parsing_res_list']:
+                if b.label in ('chart', 'seal'):
+                    b.content = ''
+        merged = pipe.restructure_pages(res, merge_tables=True, relevel_titles=True, concatenate_pages=True)
+        markdown = '\n\n'.join(str(m.markdown.get('markdown_texts', '')) for m in merged)
+        found = {}
+        for m in merged:
+            for name, image in (m.markdown.get('markdown_images') or {}).items():
+                data = io.BytesIO()
+                image.convert('RGB').save(data, format='JPEG', quality=92)
+                found[name] = data.getvalue()
+        markdown, files = document.images(markdown, found)
+        middle = document.middle_json(pages, corrected, NAME, VERSION)
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('markdown.md', markdown)
+            archive.writestr('middle.json', json.dumps(middle, ensure_ascii=False))
+            archive.writestr('tables.json', json.dumps(report, ensure_ascii=False, indent=1))
+            for name, data in files.items():
+                archive.writestr(name, data)
+        return out.getvalue()
+
+
+threading.Thread(target=watch, name='watch', daemon=True).start()
+
+
+@app.get('/health')
+def health():
+    import paddle
+    device = paddle.device.get_device()
+    return {'parser': NAME, 'version': VERSION, 'tiers': [TIER] if state['model'] else [], 'device': device,
+            'busy': one_at_a_time.locked(),
+            'readers': {k: {'configured': k in READERS, 'ready': bool(state['readers'].get(k))} for k in ('teleocr', 'mineru', 'chandra')}}
+
+
+@app.post('/parse')
+async def post_parse(request: Request, tier: str):
+    if tier != TIER:
+        return JSONResponse({'message': 'Unknown tier.'}, 400)
+    if int(request.headers.get('content-length') or 0) > MAX_PDF_BYTES:
+        return JSONResponse({'message': 'The PDF is too large.'}, 413)
+    pdf = await request.body()
+    if not pdf.startswith(b'%PDF-'):
+        return JSONResponse({'message': 'This is not a PDF.'}, 400)
+    if not state['model']:
+        return JSONResponse({'message': 'The PaddleOCR-VL model is not answering.'}, 503)
+    try:
+        return Response(await run_in_threadpool(parse, pdf), media_type='application/zip')
+    except Exception as error:
+        log.exception('A PDF could not be parsed')
+        memory = 'out of memory' in str(error).lower()
+        message = 'The GPU ran out of memory.' if memory else f'PaddleOCR-VL failed ({type(error).__name__}).'
+        return JSONResponse({'message': message}, 500)

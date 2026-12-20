@@ -306,6 +306,26 @@ def _files(folder):
     return out
 
 
+MAX_MARKED = 300
+
+
+def table_check(folder):
+    """What Paddle's table check did on a paper (``tables.json``, 108), or None when the paper has none: the readers that
+    took part, how many cells were corrected and checked, and the cells still marked (BR-D06)."""
+    data = _object(folder / 'tables.json')
+    tables = data.get('tables') if data.get('schema') == 'paddle-tables/1' else None
+    if not isinstance(tables, list):
+        return None
+    cells = [(t, c) for t in tables if isinstance(t, dict) for c in (t.get('cells') or []) if isinstance(c, dict)]
+    marked = [{'page': t.get('page'), 'row': c.get('row'), 'col': c.get('col'), 'text': _text(c.get('final')), 'reason': _text(c.get('reason'))}
+              for t, c in cells if c.get('state') == 'marked']
+    readers = data.get('readers') if isinstance(data.get('readers'), dict) else {}
+    return {'tables': len(tables), 'readers': sorted(k for k, v in readers.items() if v),
+            'corrected': sum(c.get('state') == 'corrected' for _, c in cells), 'checked': sum(c.get('state') == 'checked' for _, c in cells),
+            'removed_rows': sum(len(t.get('removed_rows') or []) for t in tables if isinstance(t, dict)),
+            'marked': len(marked), 'marked_cells': marked[:MAX_MARKED]}
+
+
 def install_parsing(app, config):
     """GET /parsing, GET /parsing/{set}/{run}, GET /parsing/{set}/{run}/papers/{paper} and its images."""
     def run_folder(set_name, run_name):
@@ -350,7 +370,8 @@ def install_parsing(app, config):
             raise ApiError(500, 'storage_error', f'Could not read this paper: {error.strerror or type(error).__name__}.') from None
         return {'paper': paper, 'state': state, 'verified': verified, 'markdown': None if text is None else text[:MAX_MARKDOWN],
                 'truncated': text is not None and len(text) > MAX_MARKDOWN, 'files': files,
-                'pdf_sha256': _sha(pdf), 'manifest_sha256': _text(_object(here / 'manifest.json').get('pdf_sha256'))}
+                'pdf_sha256': _sha(pdf), 'manifest_sha256': _text(_object(here / 'manifest.json').get('pdf_sha256')),
+                'table_check': table_check(here)}
 
     @app.get('/api/v1/parsing/{set_name}/{run_name}/papers/{paper}/images/{name}')
     def get_parsed_image(set_name: str, run_name: str, paper: str, name: str):

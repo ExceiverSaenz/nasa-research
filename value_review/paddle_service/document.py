@@ -1,0 +1,140 @@
+"""Paddle's answer for one PDF turned into what the review service reads (108): the table check on every table,
+`middle.json` in the MinerU 4 form, the images of the Markdown and `tables.json`. Nothing here imports Paddle, so it is
+tested without a GPU.
+
+`pages` are Paddle's pages as JSON (`r.json['res']`): {page_index, width, height, parsing_res_list: [{block_label,
+block_bbox, block_content, …}]}; `spotting` are the pages of the spotting pass: {page_index, width, height,
+spotting_res: {rec_polys, rec_texts}}.
+"""
+import re
+from concurrent.futures import ThreadPoolExecutor
+
+from .tables import check, rules, triage
+from .tables.text import norm
+
+TYPES = {'doc_title': 'title', 'paragraph_title': 'title', 'text': 'text', 'abstract': 'text', 'content': 'text',
+         'reference': 'text', 'reference_content': 'text', 'algorithm': 'text', 'vertical_text': 'text',
+         'table': 'table', 'image': 'image', 'chart': 'chart', 'seal': 'image', 'header_image': 'image',
+         'footer_image': 'image', 'header': 'header', 'footer': 'footer', 'number': 'page_number',
+         'footnote': 'page_footnote', 'vision_footnote': 'page_footnote', 'aside_text': 'aside_text',
+         'display_formula': 'equation', 'formula': 'equation', 'inline_formula': 'equation'}
+CAPTIONS = ('figure_title', 'table_title', 'chart_title')
+VISUAL = {'image', 'chart', 'seal', 'header_image', 'footer_image'}   # what the model reads there can be invented
+IMAGE_NAME = re.compile(r'[^A-Za-z0-9._-]')
+
+
+def page_number(page, position):
+    return (page.get('page_index') if page.get('page_index') is not None else position) + 1
+
+
+def box(b, w, h):
+    return [round(max(0.0, min(1.0, v / s)), 5) for v, s in zip(b, (w, h, w, h), strict=True)]
+
+
+def spot_lines(spotting):
+    """{page: [{text, bbox}]} of the spotting pass, boxes from 0 to 1."""
+    out = {}
+    for n, p in enumerate(spotting):
+        s = p.get('spotting_res') or {}
+        lines = out.setdefault(page_number(p, n), [])
+        for poly, txt in zip(s.get('rec_polys', []), s.get('rec_texts', []), strict=False):
+            xs, ys = [q[0] for q in poly], [q[1] for q in poly]
+            lines.append(dict(text=txt, bbox=box([min(xs), min(ys), max(xs), max(ys)], p['width'], p['height'])))
+    return out
+
+
+def _blocks(pages):
+    for n, p in enumerate(pages):
+        for j, b in enumerate(p['parsing_res_list']):
+            yield n, j, page_number(p, n), b, box(b['block_bbox'], p['width'], p['height'])
+
+
+def check_tables(pages, spotting, pdf, read_pages, readers):
+    """Runs the table check on every table. `pdf` is the PyMuPDF document; `read_pages(page_numbers)` gives
+    {reader: {page: [(bbox, html)] or None}} (None: that reader failed on that page); `readers` is {reader: model or
+    None}. Gives {(page position, block position): corrected html} and the content of tables.json."""
+    spots = spot_lines(spotting)
+    texts = {}
+    for _, _, pg, b, _ in _blocks(pages):
+        if b['block_label'] != 'table':
+            texts.setdefault(pg, []).append('' if b['block_label'] in VISUAL else (b.get('block_content') or ''))
+    paper = rules.paper_context(texts, [p.get_text() for p in pdf])
+    tables = [(n, j, pg, b, bb) for n, j, pg, b, bb in _blocks(pages) if b['block_label'] == 'table' and b.get('block_content')]
+    read = read_pages(sorted({pg for _, _, pg, _, _ in tables})) if tables else {}
+    corrected, report = {}, []
+    for n, j, pg, b, bb in tables:
+        captions = [norm(x.get('block_content') or '') for _, _, q, x, _ in _blocks(pages)
+                    if q == pg and x['block_label'] in ('figure_title', 'table_title', 'text') and x.get('block_content')]
+        tri = triage.classify_table(b['block_content'], pdf[pg - 1], bb, spots.get(pg, []), captions)
+        on_page = {m: got[pg] for m, got in read.items() if got.get(pg) is not None}
+        html, rep, _ = check.check_table(b['block_content'], pg, tri, check.match_readers(bb, on_page), paper)
+        failed = sorted(m for m, got in read.items() if got.get(pg) is None)
+        report.append(dict(page=pg, block=j, bbox=bb, **rep, readers_failed=failed))
+        if html != b['block_content']:
+            corrected[(n, j)] = html
+    return corrected, {'schema': 'paddle-tables/1', 'readers': readers, 'tables': report}
+
+
+def middle_json(pages, corrected, name, version):
+    """The subset of MinerU 4's middle.json that the review service reads (105, 108). Captions go into the figure or
+    table next to them; chart and seal readings are left out."""
+    out = []
+    for n, p in enumerate(pages):
+        items = list(enumerate(p['parsing_res_list']))
+        used, blocks = set(), []
+        for i, (j, b) in enumerate(items):
+            label = b['block_label']
+            if label in CAPTIONS or j in used:
+                continue
+            bb = box(b['block_bbox'], p['width'], p['height'])
+            kind = TYPES.get(label, label)
+            if kind in ('table', 'image', 'chart'):
+                caption = None
+                for k in (i - 1, i + 1):   # the caption just before, else just after
+                    if 0 <= k < len(items) and items[k][1]['block_label'] in CAPTIONS and items[k][0] not in used:
+                        caption = items[k]
+                        break
+                part = 'table' if kind == 'table' else 'image'
+                body = {'type': f'{part}_body', 'bbox': bb}
+                if kind == 'table':
+                    body['content'] = corrected.get((n, j), b.get('block_content') or '')
+                content = [body]
+                if caption:
+                    used.add(caption[0])
+                    content.insert(0, {'type': f'{part}_caption', 'content': [{'type': 'text', 'content': caption[1].get('block_content') or ''}]})
+                blocks.append({'type': kind, 'bbox': bb, 'content': content})
+            else:
+                blocks.append({'type': kind, 'bbox': bb, 'content': '' if label in VISUAL else (b.get('block_content') or '')})
+        for j, b in items:   # captions with no figure or table beside them
+            if b['block_label'] in CAPTIONS and j not in used:
+                blocks.append({'type': 'text', 'bbox': box(b['block_bbox'], p['width'], p['height']), 'content': b.get('block_content') or ''})
+        out.append({'page_idx': page_number(p, n) - 1, 'blocks': blocks})
+    return {'metadata': {'producer': {'name': name, 'version': version}}, 'pages': out}
+
+
+def images(markdown, found):
+    """The Markdown with its images under images/, and {name: data}. `found` is {path in the Markdown: bytes}."""
+    files = {}
+    for path, data in found.items():
+        name = 'images/' + (IMAGE_NAME.sub('_', path.rsplit('/', 1)[-1]).lstrip('.') or 'image')[:150]
+        files[name] = data
+        markdown = markdown.replace(path, name)
+    return markdown, files
+
+
+def ask_readers(urls, render, post):
+    """`read_pages` for check_tables: each page rendered once, sent to every reader at the same time. `render(page)`
+    gives the PNG; `post(url, png)` gives [(bbox, html)] and raises when the reader fails."""
+    def read_pages(numbers):
+        pngs = {pg: render(pg) for pg in numbers}
+        def one(name):
+            got = {}
+            for pg, png in pngs.items():
+                try:
+                    got[pg] = post(urls[name], png)
+                except Exception:   # a reader that fails is left out for that page (BR-D05)
+                    got[pg] = None
+            return name, got
+        with ThreadPoolExecutor(max(1, len(urls))) as pool:
+            return dict(pool.map(one, list(urls)))
+    return read_pages
