@@ -30,8 +30,8 @@ A vision-language judge (Qwen3-VL-8B) choosing among the readings was rejected: 
 
 - **In scope** · A Paddle service with the same answer as the MinerU service; the table check inside it; three table
   readers (TeleOCR, MinerU2.5-Pro, Chandra 2) reached by URL; choosing the parser in the Parsing tab; keeping the check's
-  report in the paper's folder.
-- **Out of scope** · Showing the marked cells in Review (a later change); correcting text outside tables or equations;
+  report in the paper's folder; showing in Review the values that come from a marked cell.
+- **Out of scope** · Correcting text outside tables or equations;
   joining a table split across two pages; a judge model; running the readers on the computer of the expert (they need a
   GPU of about 16 GB).
 
@@ -68,6 +68,11 @@ A vision-language judge (Qwen3-VL-8B) choosing among the readings was rejected: 
   (BR-P08). The readers' versions are recorded per paper and may differ.
 - **BR-D08** · The expert chooses the parser of a new run: MinerU or Paddle. A parser whose service is not set or not
   answering is shown as not available, with the reason.
+- **BR-D10** · In Review, a model value of an extraction that read a Paddle run needs a check
+  (`table:cell_unchecked`, BR-R04) when it comes from a marked cell: one of its evidence is on the cell's page, inside
+  the table's box when the evidence has a box, and the value reads as the cell (the same text without LaTeX marks,
+  spaces or case, or the same figures). "Check this" says where the cell is and why it was marked. A value that reads
+  what the cell should say, not what it read, is not flagged. When the parsing run is deleted, its marks go with it.
 
 ## Acceptance criteria
 
@@ -82,6 +87,7 @@ A vision-language judge (Qwen3-VL-8B) choosing among the readings was rejected: 
 | AC-D07 | The Paddle service set and answering | New parsing | Paddle can be chosen; the run records `parser: paddleocr-vl` |
 | AC-D08 | A Paddle run | Add papers with MinerU | Refused with `other_version`; nothing is made |
 | AC-D09 | A finished Paddle paper | Open its folder | `markdown.md`, `middle.json`, `images/`, `lines.json`, `tables.json` and a manifest with their sha256 |
+| AC-D10 | An extraction of a Paddle run; a value reads as a marked cell of its page | Open the paper in Review | The value needs a check; "Check this" gives the cell's page, row, column and reason; the list counts it (`test_flash_workflow.py`, `test_table_marks.py`) |
 
 ## Constraints
 

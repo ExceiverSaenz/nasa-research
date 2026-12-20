@@ -23,6 +23,7 @@ export const WARNING_TEXT = {
 // Readable reasons for the codes the service adds to "Check this" (BR-R04).
 export const CHECK_TEXT = {
   'evidence:quote_not_found': 'The quoted text was not found in the PDF, so this value has no highlight.',
+  'table:cell_unchecked': 'This value comes from a table cell that the table check of Parsing could not confirm. Compare it with the page.',
   'field:not_in_schema': 'This field is not in the schema. Move the value to a column, or reject it.',
   'field:not_allowed': 'Not one of the allowed values for this field.',
   'field:not_a_number': 'This field is a number, and the value has no digits.',

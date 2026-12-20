@@ -23,8 +23,9 @@ OP-09 of [03-interface-contract.md](03-interface-contract.md)
   - `input_tier`: the tier of MinerU whose text the extraction read, from its `run.json`, or null (BR-R10);
   - `fields`: `[{field_id, label, group_id, group, type, unit, allowed, multiple, description, family, calculated, formula, inputs}]`, in
     schema order (the original's own columns, as text fields, when the version cannot be read);
-  - `checks`: `{observation_id: {action: [code]}}`, the BR-R04 codes `evidence:quote_not_found`, `field:not_in_schema`,
-    `field:not_allowed`, `field:not_a_number`;
+  - `checks`: `{observation_id: {action: [code], table_cells?}}`, the BR-R04 codes `evidence:quote_not_found`, `field:not_in_schema`,
+    `field:not_allowed`, `field:not_a_number`, and `table:cell_unchecked` with `table_cells: [{page, row, col, text,
+    reason}]`, the marked cells of Paddle's table check the value comes from (BR-D10);
   - `feature_catalog` now lists the fields that are not calculated (`{feature_id, label}`), the targets of a move or
     an added value.
 - **OP-04 and OP-05** (draft, submit, restore) · `rules_violation` `unknown_feature` means the target is not a field of

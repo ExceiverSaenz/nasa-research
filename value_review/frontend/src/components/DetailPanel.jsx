@@ -15,6 +15,8 @@ const INFO_TEXT = {
   'source:derived_inputs': 'The model calculated this from other values in the paper.',
   'source:not_explicitly_reported': 'The paper does not state this value directly.',
 };
+// Where a marked table cell is, and why it was marked (BR-D10).
+const cellText = (c) => `Page ${c.page}, row ${c.row + 1}, column ${c.col + 1}: read as ${c.text}${c.reason ? ` (${c.reason})` : ''}.`;
 const codeText = (c, table) => table[c] || CHECK_TEXT[c] || (c.startsWith('assignment:') ? 'The model is unsure which record this value belongs to.' : c.replace(/^source:/, '').replace(/_/g, ' '));
 // One formatter, made once (13-performance-report.md, B-1).
 const WHEN = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -168,7 +170,8 @@ export default function DetailPanel({ row, index, total, onPrev, onNext, label, 
           </div>
           {row.action && row.action.length > 0 && (
             <div style={{ background: '#FFF3CD', color: '#5C3F00', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 14 }}>
-              <b>Check this</b>{row.action.map((c) => <span key={c}>{codeText(c, ACTION_TEXT)}</span>)}</div>
+              <b>Check this</b>{row.action.map((c) => <span key={c}>{codeText(c, ACTION_TEXT)}</span>)}
+              {(row.tableCells || []).map((c) => <span key={`${c.page} ${c.row} ${c.col}`} style={{ fontSize: 13 }}>{cellText(c)}</span>)}</div>
           )}
           {((o && o.info.length > 0) || row.origin === 'reviewer') && (
             <div style={{ background: '#F4F6F9', color: '#3B4557', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 2, fontSize: 14 }}>
@@ -382,7 +385,8 @@ export default function DetailPanel({ row, index, total, onPrev, onNext, label, 
         {row.action && row.action.length > 0 && (
           <div style={{ background: '#FFF4DC', color: '#3D2C00', borderRadius: 8, padding: '12px 14px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C26A00" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none', marginTop: 1 }}><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14 }}><b>Check this</b>{row.action.map((c) => <span key={c}>{codeText(c, ACTION_TEXT)}</span>)}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14 }}><b>Check this</b>{row.action.map((c) => <span key={c}>{codeText(c, ACTION_TEXT)}</span>)}
+              {(row.tableCells || []).map((c) => <span key={`${c.page} ${c.row} ${c.col}`} style={{ fontSize: 13 }}>{cellText(c)}</span>)}</div>
           </div>
         )}
         {((o && o.info.length > 0) || row.origin === 'reviewer') && (

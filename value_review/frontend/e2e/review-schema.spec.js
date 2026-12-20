@@ -53,3 +53,22 @@ test('a run on schema v2 opens in Review with its fields, checks and warnings', 
   expect(version.schema_ref).toEqual({ id: 'tensile-properties', version: 2, name: 'Tensile properties' });
   expect(version.values.find((v) => v.feature_id === 'yield_strength').warnings).toEqual(['not_a_number']);
 });
+
+test('a value from a table cell that the table check could not confirm', async ({ page, server }) => {   // AC-D10
+  const source = await runOnV2(server);
+  // the service adds the check when the run read a Paddle parsing run (test_flash_workflow.py); here it is added to the answer
+  await page.route(`**/api/v1/sources/${source}/papers/7`, async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    const o = body.original.observations.find((x) => x.feature_id === 'yield_strength');
+    body.checks[o.observation_id] = { action: ['table:cell_unchecked'],
+      table_cells: [{ page: 1, row: 2, col: 1, text: o.value, reason: 'figure not in the PDF text' }] };
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.goto(`/#/review/${source}/paper/7`);
+  await page.getByRole('button', { name: 'By value' }).click();
+  await pickScope(page, 'yield_strength');
+  await expect(page.getByText('This value comes from a table cell that the table check of Parsing could not confirm. Compare it with the page.')).toBeVisible();
+  await expect(page.getByText(/^Page 1, row 3, column 2: read as .+ \(figure not in the PDF text\)\.$/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('marked-cell.png') });
+});

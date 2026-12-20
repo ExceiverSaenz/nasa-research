@@ -34,6 +34,13 @@ test('values carry the service checks and the warnings of what the reviewer type
     [['o1', false, [], ['not_a_number']], ['o2', true, ['field:not_in_schema'], []]]);
 });
 
+test('a value from a marked table cell needs a check and keeps where the cell is', () => {   // BR-D10
+  const cell = { page: 3, row: 2, col: 1, text: '220', reason: 'rule R4' };
+  const rows = effectiveValues(original, state, { checks: { o2: { action: ['table:cell_unchecked'], table_cells: [cell] } }, fields });
+  assert.deepEqual(rows.map((r) => [r.id, r.needsCheck, r.action, r.tableCells]),
+    [['o1', false, [], []], ['o2', true, ['table:cell_unchecked'], [cell]]]);
+});
+
 test('columns follow the schema, and a column outside it says so', () => {
   const rows = effectiveValues(original, state, { fields });
   assert.deepEqual(browseFeatures(original, rows, fields).map((f) => [f.id, f.label]),

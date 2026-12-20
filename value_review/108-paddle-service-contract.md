@@ -51,7 +51,7 @@ Boxes go from 0 to 1 of the page as shown, origin at the top left. Paddle's labe
 ```json
 {"schema": "paddle-tables/1",
  "readers": {"teleocr": "XingChen-AGI/TeleOCR", "mineru": "opendatalab/MinerU2.5-Pro-2605-1.2B", "chandra": null},
- "tables": [{"page": 3, "block": 7, "source": "pdf | spotting | none",
+ "tables": [{"page": 3, "block": 7, "bbox": [0.1, 0.3, 0.9, 0.6], "source": "pdf | spotting | none",
              "readers": ["teleocr", "mineru"],
              "removed_rows": [0],
              "cells": [{"row": 0, "col": 2, "paddle": "$A_{0}$, %", "final": "$A_{g}$, %",
@@ -60,6 +60,7 @@ Boxes go from 0 to 1 of the page as shown, origin at the top left. Paddle's labe
 ```
 
 - `readers` gives the model of each reader that was set, or null.
+- `bbox` is the table's box, from 0 to 1 of the page, top-left origin, like the boxes of Review (BR-D10).
 - `source` says what step 1 compared with.
 - `cells` lists only the cells some step touched; every other cell is Paddle's and passed step 1.
 - `row` and `col` count the `<tr>` and the cells inside it in Paddle's HTML, before rows were removed.

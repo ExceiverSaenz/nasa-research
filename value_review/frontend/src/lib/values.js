@@ -44,6 +44,8 @@ export function effectiveValues(original, state, { checks = {}, fields = null } 
       status: d ? d.verdict : 'pending', decision: d || null,
       needsCheck: o.needs_check || extra.length > 0,
       action: (o.action || []).concat(extra.filter((c) => !(o.action || []).includes(c))),
+      // the marked table cells it may come from (BR-D10)
+      tableCells: (checks[o.observation_id] && checks[o.observation_id].table_cells) || [],
     }, corrected);
   });
   state.added_values.forEach((v) => {

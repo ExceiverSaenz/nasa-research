@@ -45,6 +45,7 @@ from .errors import ApiError, body, install
 from .library import WIDTH_DEFAULT, Library
 from . import sources as pairs
 from . import workspace
+from . import table_marks
 from .review_binding import bind, fields_for
 
 log = logging.getLogger('value_review')
@@ -314,10 +315,19 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
         """The schema version this extraction is bound to (BR-R01, BR-R09), read from its results folder."""
         return bind(c.folders()[0], schema_store, seed_schemas)
 
-    def review_of(bound, original):
-        """(fields, checks) of one paper under its binding (BR-R02, BR-R04)."""
+    def review_of(bound, original, marks=None):
+        """(fields, checks) of one paper under its binding (BR-R02, BR-R04). ``marks``: the marked table cells of its
+        values (marks_of), which also need a check (BR-D10)."""
         fields = fields_for(bound, original)
-        return fields, model_checks(original, fields, bound=bound['content'] is not None)
+        checks = model_checks(original, fields, bound=bound['content'] is not None)
+        for oid in marks or {}:
+            checks.setdefault(oid, []).append(table_marks.CODE)
+        return fields, checks
+
+    def marks_of(c, paper, original):
+        """{observation_id: [cell]} of the values that come from a table cell Paddle could not confirm (BR-D10)."""
+        tables = table_marks.marked_tables(config.workspace, c.folders()[0], paper)
+        return table_marks.on_values(original, tables) if tables else {}
 
     # --- OP-11 -----------------------------------------------------------------
     @app.get(f'{API}/health')
@@ -340,7 +350,7 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
         out = []
         for paper in c.library.papers():
             original = c.library.original(paper)
-            _fields, checks = review_of(bound, original)
+            _fields, checks = review_of(bound, original, marks_of(c, paper, original))
             k, latest, state, draft, problems = working(c, paper)
             newer_draft = draft is not None and (latest is None or draft['saved_at'] > latest['at'])
             reviewed, total = progress(original, draft['state'] if newer_draft else state)
@@ -368,13 +378,14 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
         c = ctx(source)
         original = c.library.original(paper)
         bound = binding(c)
-        fields, checks = review_of(bound, original)
+        marks = marks_of(c, paper, original)
+        fields, checks = review_of(bound, original, marks)
         k, _latest, state, draft, problems = working(c, paper)
         source_problems = c.library.source_problems(original)
         response.headers['ETag'] = _etag(k)
         out = {'original': original, 'version': k, 'current': state, 'draft': draft,
                'schema_ref': bound['ref'], 'schema_problem': bound['problem'], 'input_tier': bound['tier'], 'fields': fields,
-               'checks': {oid: {'action': codes} for oid, codes in checks.items()},
+               'checks': {oid: {'action': codes, **({'table_cells': marks[oid]} if oid in marks else {})} for oid, codes in checks.items()},
                # the columns a value may be moved to or added in (BR-R03); kept for older clients
                'feature_catalog': [{'feature_id': f['field_id'], 'label': f['label']} for f in fields if not f['calculated']],
                'draft_stale': bool(draft and draft['base_version'] != k),
@@ -459,7 +470,7 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
             if shape:
                 raise ApiError(400, 'invalid_request', 'The working copy does not match the schema', {'pointers': shape})
             bound = binding(c)
-            fields, checks = review_of(bound, original)
+            fields, checks = review_of(bound, original, marks_of(c, paper, original))
             broken = check_state(original, state, submit=True, targets=targets(fields))
             if broken:
                 raise ApiError(422, 'rules_violation', 'The working copy breaks a review rule', {'items': broken})
