@@ -93,8 +93,18 @@ class Check(unittest.TestCase):
         tri = ('pdf', {(0, 0): dict(verdict='keep', reason='', fix=None),
                        (0, 1): dict(verdict='fix', reason='sub- or superscript in the PDF: A0 → A_{0}', fix=('A0', 'A_{0}')),
                        **{k: dict(verdict='keep', reason='', fix=None) for k in [(1, 0), (1, 1), (2, 0), (2, 1)]}})
-        html, rep, _ = check.check_table(paddle, 1, tri, {}, rules.paper_context({1: ['A_{0} is the elongation']}, []))
+        html, rep, _ = check.check_table(paddle, 1, tri, {}, rules.paper_context({1: ['The elongation A_{0}, in %']}, []))
         self.assertEqual(states(rep)[(0, 1)][:2], ('corrected', 'pdf'))
+        self.assertIn('<td>$A_{0}$, %</td>', html)
+
+    def test_a_pdf_fix_that_a_rule_still_flags_stays_marked(self):
+        paddle = table(('Steel', 'A0, %'), ('S235', '28'), ('S355', '22'))
+        tri = ('pdf', {(0, 0): dict(verdict='keep', reason='', fix=None),
+                       (0, 1): dict(verdict='fix', reason='sub- or superscript in the PDF: A0 → A_{0}', fix=('A0', 'A_{0}')),
+                       **{k: dict(verdict='keep', reason='', fix=None) for k in [(1, 0), (1, 1), (2, 0), (2, 1)]}})
+        html, rep, _ = check.check_table(paddle, 1, tri, {}, rules.paper_context({1: ['nothing about it']}, []))   # R7: A_{0} not in the paper
+        self.assertEqual(states(rep)[(0, 1)], ('marked', None, '$A_{0}$, %'))
+        self.assertIn('rule R7', next(c['reason'] for c in rep['cells'] if (c['row'], c['col']) == (0, 1)))
         self.assertIn('<td>$A_{0}$, %</td>', html)
 
 

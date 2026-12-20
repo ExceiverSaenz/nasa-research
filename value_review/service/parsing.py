@@ -319,8 +319,9 @@ def table_check(folder):
     cells = [(t, c) for t in tables if isinstance(t, dict) for c in (t.get('cells') or []) if isinstance(c, dict)]
     marked = [{'page': t.get('page'), 'row': c.get('row'), 'col': c.get('col'), 'text': _text(c.get('final')), 'reason': _text(c.get('reason'))}
               for t, c in cells if c.get('state') == 'marked']
-    readers = data.get('readers') if isinstance(data.get('readers'), dict) else {}
-    return {'tables': len(tables), 'readers': sorted(k for k, v in readers.items() if v),
+    # the readers that read some table, not those set: a reader that fails on every page took part in nothing
+    readers = {r for t in tables if isinstance(t, dict) and isinstance(t.get('readers'), list) for r in t['readers'] if isinstance(r, str)}
+    return {'tables': len(tables), 'readers': sorted(readers),
             'corrected': sum(c.get('state') == 'corrected' for _, c in cells), 'checked': sum(c.get('state') == 'checked' for _, c in cells),
             'removed_rows': sum(len(t.get('removed_rows') or []) for t in tables if isinstance(t, dict)),
             'marked': len(marked), 'marked_cells': marked[:MAX_MARKED]}

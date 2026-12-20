@@ -95,8 +95,9 @@ class PaddleRuns(Base):
         self.assertEqual(self.start(409, parser='paddle', papers=['3']), 'other_version')
 
     def test_the_table_check_of_a_paper(self):   # BR-D06
-        report = {'schema': 'paddle-tables/1', 'readers': {'teleocr': 'XingChen-AGI/TeleOCR', 'mineru': 'm', 'chandra': None},
-                  'tables': [{'page': 3, 'block': 7, 'source': 'pdf', 'readers': ['teleocr', 'mineru'], 'removed_rows': [0], 'cells': [
+        # chandra answered its health check but failed on the page: it took part in no table
+        report = {'schema': 'paddle-tables/1', 'readers': {'teleocr': 'XingChen-AGI/TeleOCR', 'mineru': 'm', 'chandra': 'c'},
+                  'tables': [{'page': 3, 'block': 7, 'source': 'pdf', 'readers': ['teleocr', 'mineru'], 'readers_failed': ['chandra'], 'removed_rows': [0], 'cells': [
                       {'row': 1, 'col': 2, 'paddle': '5l0', 'final': '510', 'state': 'corrected', 'by': 'vote', 'reason': 'r'},
                       {'row': 2, 'col': 2, 'paddle': '61O', 'final': '61O', 'state': 'marked', 'by': None, 'reason': 'figure not in the PDF text: 61'},
                       {'row': 3, 'col': 1, 'paddle': 'x', 'final': 'x', 'state': 'checked', 'by': 'unanimity', 'reason': ''}]}]}

@@ -127,6 +127,8 @@ def check_table(html_table, page, triage, readers_html, paper):
             continue
         if k in checked:
             state, how = 'checked', 'unanimity'
+        elif k in flag and k not in resolved:
+            state, how = 'marked', None   # a PDF fix that a rule still flags is not checked: it keeps the fix, marked
         elif k in by:
             state, how = 'corrected', by[k]
         else:
