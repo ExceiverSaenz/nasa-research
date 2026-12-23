@@ -96,6 +96,33 @@ no port on your computer and the PDFs stay in them only while they are parsed.
 On servers, run the service where the GPU is and give its address to the app with `REVIEW_PARSER_URL` in `.env`. It has no
 password, so keep it on a private network ([106-mineru-service-contract.md](106-mineru-service-contract.md)).
 
+### Parsing with PaddleOCR-VL (optional)
+
+New parsing can also use PaddleOCR-VL 1.8, which checks every table it reads
+([107-paddle-specification.md](107-paddle-specification.md)). Each cell is compared with the PDF's own text, or on a
+scan with a second reading of the page. A cell that does not match is read again by three other table readers
+(TeleOCR, MinerU2.5-Pro, Chandra 2): when two of them agree it is corrected, and what nobody can confirm is kept, marked,
+in `tables.json`. The run's page in Parsing lists those cells. Measured on 61 tables of the tensile papers, it
+corrected 8 of the 10 with an error and changed no correct cell.
+
+Paddle's running text, titles and captions are compared the same way, but nothing in them is corrected: correcting text
+from the PDF changed correct text, even when a second reader agreed. A block that does not read as the PDF text (or, on a
+scan, as the second reading) is kept, marked, in `text.json`, with how sure Paddle was of its least sure word. Review
+flags the values that come from it, and with "only values to check" shows the least sure first. Measured on the 23
+tensile papers, the check finds 75 of 88 known text errors.
+
+Every container needs an NVIDIA GPU, and each reader about 16 GB, so they are meant for a server:
+
+```bash
+docker compose -f value_review/compose.yaml -f value_review/compose.paddle.yaml --profile paddle --profile readers up -d --build
+```
+
+Without `--profile readers`, or with a reader that does not answer, the tables are checked against the PDF's text only
+and the rest stays marked. Readers on another computer are set with `REVIEW_TELEOCR_URL`, `REVIEW_MINERU_VL_URL` and
+`REVIEW_CHANDRA_URL`; the Paddle service with `REVIEW_PADDLE_URL`
+([108-paddle-service-contract.md](108-paddle-service-contract.md)). Chandra's weights have a licence with use
+restrictions; read it before a public deployment.
+
 ## Using it
 
 The screens follow the canvas design ([30-canvas-frontend-specification.md](30-canvas-frontend-specification.md)). The top bar has **Schema · Parsing · Extraction · Review · Normalize**, the gear for **Settings** and your initials and name. **Normalize** works on the service ([90-normalize-specification.md](90-normalize-specification.md)): pick an extraction with reviewed papers, decide per feature Normalize or Keep as is, write the rule (or draft it from the formats and patterns found in the reviewed values), apply the ready rules with a model and key, validate the results per case, and download the validated dataset as CSV. **Parsing** makes a parsing run from a paper set with the MinerU service (below), or lists one copied into `parsed\\<set>\\<run>\\` of the workspace, and shows the state and text of each paper; an extraction can read a run instead of the PDFs (Setup, "The model reads") ([100-parsing-specification.md](100-parsing-specification.md)). **Extraction** works on the service: a run (paper set, saved schema version, prompt, model, API key) is set up, its prompt written by the run's model from the System prompt and the schema, edited and saved in versions, tested on 1 to 3 papers, launched, paused, resumed or cancelled; each paper goes to the model as a whole PDF and its result is written to `results\\<set>\\<run>\\` in the workspace, where Review opens it ([70-extraction-specification.md](70-extraction-specification.md)). **Review** follows the schema version each extraction was made with (from its `run.json`; other folders use "Tensile properties" v1): column names and order, values whose field is not in the schema, a quote Extraction could not find, and a correction that does not fit its field are shown, and each version records the schema it was reviewed against ([80-review-schema-specification.md](80-review-schema-specification.md)).

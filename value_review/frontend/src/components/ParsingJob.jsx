@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
-import { TIERS, deleteText, firstTier, jobText, newRunName, parserOf, serviceText } from '../lib/parsing.js';
+import { CHOICES, TIERS, choiceOf, deleteText, firstTier, jobText, newRunName, parserOf, serviceText } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import { Dialog } from './Dialogs.jsx';
 import { useSettings } from './useProfile.js';
@@ -116,20 +116,27 @@ export function DeleteParsingDialog({ run, onClose, onDeleted }) {
 }
 
 // "New parsing": which papers of a set, and under which name. The run is a new folder of the workspace.
-export function NewParsingDialog({ runs, service, onClose, onStarted }) {
+// `services`: {mineru, paddle} of GET /parsing-jobs; the parser starts as the first one that answers.
+export function NewParsingDialog({ runs, services, onClose, onStarted }) {
   const [sets, setSets] = useState(null);
   const [set, setSet] = useState('');
   const [name, setName] = useState('');
   const [picked, setPicked] = useState(null);
+  const offered = CHOICES.filter(([id]) => services[id]);
+  const [parser, setParser] = useState((offered.find(([id]) => services[id].ready) || offered[0])[0]);
+  const [, , , tiers] = choiceOf(parser);
+  const service = services[parser];
   const settings = useSettings();
-  const tier = picked || firstTier(service, settings && settings.parsing.tier);   // the default follows Settings and what can run, until the expert picks one
+  const wanted = parser === 'mineru' && settings ? settings.parsing.tier : null;
+  const tier = picked || firstTier(service, wanted, tiers);   // the default follows Settings and what can run, until the expert picks one
   const [papers, setPapers] = useState(null);
   const [chosen, setChosen] = useState(new Set());
   const [typed, setTyped] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const today = new Date().toLocaleDateString('sv-SE');   // YYYY-MM-DD, local
-  const pick = (value) => { setSet(value); setError(''); if (!typed) setName(newRunName(runs, value, today)); };
+  const pick = (value, key = parser) => { setSet(value); setError(''); if (!typed) setName(newRunName(runs, value, today, key)); };
+  const choose = (key) => { setParser(key); setPicked(null); setError(''); if (set) pick(set, key); };
   useEffect(() => {
     api.workspace().then((w) => {
       const found = w.sets.filter((s) => s.pdfs > 0);
@@ -148,7 +155,7 @@ export function NewParsingDialog({ runs, service, onClose, onStarted }) {
     if (busy || !set || !papers) return;
     if (!chosen.size) { setError(NONE); return; }
     setBusy(true);
-    api.startParsing({ set, name, tier, papers: [...chosen] }).then(onStarted).catch((e) => { setError(e.message); setBusy(false); });
+    api.startParsing({ set, name, parser, tier, papers: [...chosen] }).then(onStarted).catch((e) => { setError(e.message); setBusy(false); });
   };
   const cur = (sets || []).find((s) => s.name === set);
   return (
@@ -160,12 +167,15 @@ export function NewParsingDialog({ runs, service, onClose, onStarted }) {
       {sets && sets.length === 0 && <span className="c-muted">No paper set has PDFs. Upload them in Papers first.</span>}
       {papers && papers.length > 0 && <PaperPicker papers={papers} chosen={chosen} onChange={(next) => { setChosen(next); setError(''); }} />}
       {set && !papers && !error && <span className="c-muted">Looking at the papers…</span>}
+      {offered.length > 1 && <label className="c-dlabel">Parser<select className="c-din" value={parser} onChange={(e) => choose(e.target.value)}>
+        {offered.map(([id, label]) => <option key={id} value={id} disabled={!services[id].ready}>{label}{services[id].ready ? '' : ' · not available now'}</option>)}
+      </select></label>}
       <label className="c-dlabel">Tier<select className="c-din" value={tier} aria-describedby="np-tier" onChange={(e) => { setPicked(e.target.value); setError(''); }}>
-        {TIERS.map(([id, label]) => <option key={id} value={id} disabled={!service.tiers.includes(id)}>{label}{service.tiers.includes(id) ? '' : ' · not available now'}</option>)}
+        {tiers.map(([id, label]) => <option key={id} value={id} disabled={!service.tiers.includes(id)}>{label}{service.tiers.includes(id) ? '' : ' · not available now'}</option>)}
       </select></label>
-      <span id="np-tier" className="c-muted">{TIERS.find(([id]) => id === tier)[2]}</span>
+      <span id="np-tier" className="c-muted">{(tiers.find(([id]) => id === tier) || tiers[0])[2]}</span>
       <label className="c-dlabel">Name of the run<input className="c-din" value={name} maxLength={80} autoComplete="off" onChange={(e) => { setName(e.target.value); setTyped(true); setError(''); }} /></label>
-      {cur && <span className="c-muted" style={{ overflowWrap: 'anywhere' }}>Saved in <span className="c-mono">parsed\{set}\{name.trim()}\</span>. {serviceText(service)}</span>}
+      {cur && <span className="c-muted" style={{ overflowWrap: 'anywhere' }}>Saved in <span className="c-mono">parsed\{set}\{name.trim()}\</span>. {serviceText(service, parser)}</span>}
     </Dialog>
   );
 }

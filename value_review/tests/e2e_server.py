@@ -82,6 +82,7 @@ def main(argv=None):
     fake = FakeProvider()
     os.environ.update(fake.env())
     os.environ['VALUE_REVIEW_PARSER_URL'] = FakeParser().url   # and of the MinerU service (fake_parser.py)
+    os.environ['VALUE_REVIEW_PADDLE_URL'] = FakeParser('paddleocr-vl').url   # and of the Paddle service
     os.environ['VALUE_REVIEW_WARM_UP'] = '0'   # a test server starts in seconds; the SDK loads on the first model call
     (Path(args.root) / 'fake-provider.txt').write_text(fake.url, encoding='utf-8')
     extra = ['--workspace', str(build_workspace(args.root, data))] if args.with_workspace else []

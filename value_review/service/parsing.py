@@ -306,6 +306,46 @@ def _files(folder):
     return out
 
 
+MAX_MARKED = 300
+
+
+def table_check(folder):
+    """What Paddle's table check did on a paper (``tables.json``, 108), or None when the paper has none: the readers that
+    took part, how many cells were corrected and checked, and the cells still marked (BR-D06)."""
+    data = _object(folder / 'tables.json')
+    tables = data.get('tables') if data.get('schema') == 'paddle-tables/1' else None
+    if not isinstance(tables, list):
+        return None
+    cells = [(t, c) for t in tables if isinstance(t, dict) for c in (t.get('cells') or []) if isinstance(c, dict)]
+    marked = [{'page': t.get('page'), 'row': c.get('row'), 'col': c.get('col'), 'text': _text(c.get('final')), 'reason': _text(c.get('reason'))}
+              for t, c in cells if c.get('state') == 'marked']
+    # the readers that read some table, not those set: a reader that fails on every page took part in nothing
+    readers = {r for t in tables if isinstance(t, dict) and isinstance(t.get('readers'), list) for r in t['readers'] if isinstance(r, str)}
+    return {'tables': len(tables), 'readers': sorted(readers),
+            'corrected': sum(c.get('state') == 'corrected' for _, c in cells), 'checked': sum(c.get('state') == 'checked' for _, c in cells),
+            'removed_rows': sum(len(t.get('removed_rows') or []) for t in tables if isinstance(t, dict)),
+            'marked': len(marked), 'marked_cells': marked[:MAX_MARKED]}
+
+
+def text_check(folder):
+    """What Paddle's text check found on a paper (``text.json``, 108), or None when the paper has none: how many blocks it
+    compared, by what, and the marked blocks, least sure first (BR-D11)."""
+    data = _object(folder / 'text.json')
+    blocks = data.get('blocks') if data.get('schema') == 'paddle-text/1' else None
+    if not isinstance(blocks, list):
+        return None
+    blocks = [b for b in blocks if isinstance(b, dict)]
+
+    def sure(b):
+        c = b.get('confidence')
+        return c if isinstance(c, (int, float)) and not isinstance(c, bool) else 2   # without one: last
+    marked = [{'page': b.get('page'), 'type': _text(b.get('type')), 'source': _text(b.get('source')), 'reason': _text(b.get('reason')),
+               'confidence': None if sure(b) == 2 else sure(b)} for b in sorted(blocks, key=sure)]
+    checked = data.get('checked')
+    return {'checked': checked if isinstance(checked, int) and not isinstance(checked, bool) else None, 'marked': len(marked),
+            'without_source': sum(b['source'] == 'none' for b in marked), 'marked_blocks': marked[:MAX_MARKED]}
+
+
 def install_parsing(app, config):
     """GET /parsing, GET /parsing/{set}/{run}, GET /parsing/{set}/{run}/papers/{paper} and its images."""
     def run_folder(set_name, run_name):
@@ -350,7 +390,8 @@ def install_parsing(app, config):
             raise ApiError(500, 'storage_error', f'Could not read this paper: {error.strerror or type(error).__name__}.') from None
         return {'paper': paper, 'state': state, 'verified': verified, 'markdown': None if text is None else text[:MAX_MARKDOWN],
                 'truncated': text is not None and len(text) > MAX_MARKDOWN, 'files': files,
-                'pdf_sha256': _sha(pdf), 'manifest_sha256': _text(_object(here / 'manifest.json').get('pdf_sha256'))}
+                'pdf_sha256': _sha(pdf), 'manifest_sha256': _text(_object(here / 'manifest.json').get('pdf_sha256')),
+                'table_check': table_check(here), 'text_check': text_check(here)}
 
     @app.get('/api/v1/parsing/{set_name}/{run_name}/papers/{paper}/images/{name}')
     def get_parsed_image(set_name: str, run_name: str, paper: str, name: str):
