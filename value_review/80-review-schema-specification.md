@@ -37,6 +37,8 @@ from the fixed list of the old extraction guide (`ingest/features.py`); Schema a
   - its field is a category with allowed values and the value is not one of them (`field:not_allowed`);
   - its field is a number and the value has no digit (`field:not_a_number`);
   - it comes from a table cell that Paddle's table check left marked (`table:cell_unchecked`, BR-D10 of
+    107-paddle-specification.md);
+  - it comes from a block of text that Paddle's text check marked (`text:block_unchecked`, BR-D12 of
     107-paddle-specification.md).
 
   The model's own marks (`uncertain`, `from_figure`, …) stay information only.

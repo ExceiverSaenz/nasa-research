@@ -6,11 +6,14 @@ tested without a GPU.
 block_bbox, block_content, …}]}; `spotting` are the pages of the spotting pass: {page_index, width, height,
 spotting_res: {rec_polys, rec_texts}}.
 """
+import logging
+import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 
 from .tables import check, rules, triage
 from .tables.text import norm
+from .textcheck import check as text_check, pdf as pdf_text
 
 TYPES = {'doc_title': 'title', 'paragraph_title': 'title', 'text': 'text', 'abstract': 'text', 'content': 'text',
          'reference': 'text', 'reference_content': 'text', 'algorithm': 'text', 'vertical_text': 'text',
@@ -20,6 +23,7 @@ TYPES = {'doc_title': 'title', 'paragraph_title': 'title', 'text': 'text', 'abst
          'display_formula': 'equation', 'formula': 'equation', 'inline_formula': 'equation'}
 CAPTIONS = ('figure_title', 'table_title', 'chart_title')
 VISUAL = {'image', 'chart', 'seal', 'header_image', 'footer_image'}   # what the model reads there can be invented
+log = logging.getLogger('uvicorn.error')
 IMAGE_NAME = re.compile(r'[^A-Za-z0-9._-]')
 
 
@@ -73,6 +77,105 @@ def check_tables(pages, spotting, pdf, read_pages, readers):
         if html != b['block_content']:
             corrected[(n, j)] = html
     return corrected, {'schema': 'paddle-tables/1', 'readers': readers, 'tables': report}
+
+
+SOURCES = {'A': 'pdf', 'B': 'spotting', 'C': 'none'}
+# the detector's reasons, measured in Spanish, in the words of the app
+WORDS = (('subíndice en el PDF', 'subscript in the PDF'), ('supíndice en el PDF', 'superscript in the PDF'),
+         ('sub/sup cambiado', 'sub- and superscript swapped'), ('EST: bloque vacío', 'EST: empty block'),
+         ('EST: texto repetido en el bloque', 'EST: text repeated in block'))
+CODES = {'LET': 'letters differ from the {}: ', 'CIF': 'figures differ from the {}: ', 'ACE': 'accent differs from the {}: ',
+         'POS': 'position: ', 'EST': 'structure: '}
+WORD = re.compile(r'\S+')
+
+
+def reason_words(reason, source):
+    for old, new in WORDS:
+        reason = reason.replace(old, new)
+    for code, words in CODES.items():
+        reason = reason.replace(f'{code}: ', words.format('PDF text' if source == 'A' else 'spotting reading'))
+    return reason.replace('«', '"').replace('»', '"')
+
+
+def lowest_word(text, tokens):
+    """The probability of the least probable word of `text`, given the log-probabilities of its tokens as the model
+    read them ([[token, logprob]], the tail of the prompt): a word's probability is that of its least probable token
+    (C_PADDLE, measured on 2026-12-20). None when no word has a token."""
+    acc = ''.join(t or '' for t, _ in tokens)
+    off, pos, spans = len(acc) - len(text), 0, []
+    for t, lp in tokens:
+        s, e = pos - off, pos + len(t or '') - off
+        pos += len(t or '')
+        if lp is not None:
+            spans.append((s, e, lp))
+    low = None
+    for m in WORD.finditer(text):
+        lps = [lp for s, e, lp in spans if s < m.end() and e > m.start()]
+        if lps:
+            p = math.exp(min(lps))
+            low = p if low is None else min(low, p)
+    return low
+
+
+PROMPTS = {'display_formula': 'Formula Recognition:', 'formula': 'Formula Recognition:'}   # else 'OCR:', as PaddleX asks
+
+
+def scoring_request(model, image_url, label, text):
+    """The chat request that has the model read `text` as its answer to the block's image, and give the log-probability
+    of each of its tokens (vLLM `prompt_logprobs`), as measured."""
+    user = {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': image_url}},
+                                        {'type': 'text', 'text': PROMPTS.get(label, 'OCR:')}]}
+    return {'model': model, 'messages': [user, {'role': 'assistant', 'content': text}], 'max_tokens': 1,
+            'add_generation_prompt': False, 'continue_final_message': True, 'prompt_logprobs': 0}
+
+
+def answer_tokens(prompt_logprobs, text):
+    """[[token, logprob]] of the answer: the tail of the prompt whose decoded tokens cover `text`."""
+    toks = []
+    for e in prompt_logprobs or []:
+        if e:
+            v = next(iter(e.values()))
+            toks.append([v.get('decoded_token'), v.get('logprob')])
+    acc, n = '', 0
+    for t, _ in reversed(toks):
+        if len(acc) >= len(text):
+            break
+        acc = (t or '') + acc
+        n += 1
+    return toks[len(toks) - n:]
+
+
+def score_blocks(report, ask):
+    """Fills `confidence` of each marked block of text.json: `ask(block)` gives the [[token, logprob]] of Paddle's own
+    text read again by the model, or raises. A block that fails keeps null. Only orders what to check first (BR-D11)."""
+    for b in report['blocks']:
+        if not b['text'].strip():
+            continue
+        try:
+            low = lowest_word(b['text'], ask(b))
+        except Exception as error:   # the order is a help: a block without it is still marked
+            log.warning('No confidence for block %s of page %s (%s)', b.get('block'), b.get('page'), type(error).__name__)
+            continue
+        b['confidence'] = None if low is None else round(low, 4)
+    return report
+
+
+def check_text(pages, spotting, pdf):
+    """Runs the text check of BR-D11 on every block that is not a table or a picture. `pdf` is the PyMuPDF document.
+    Gives the content of text.json: only the marked blocks, with Paddle's text, so Review can tell which values come
+    from them. `confidence` is filled in later by the server (score_blocks), or stays null."""
+    spots = spot_lines(spotting)
+    blocks = [(pg, j, b['block_label'], b.get('block_content') or '', bb) for _, j, pg, b, bb in _blocks(pages)]
+    found = text_check.check_blocks(blocks, lambda pg: pdf_text.page_lines(pdf[pg - 1]), lambda pg: spots.get(pg, []))
+    by = {(pg, j): (lab, t, bb) for pg, j, lab, t, bb in blocks}
+    marked = []
+    for r in found:
+        if not r['codes']:
+            continue
+        lab, t, bb = by[(r['page'], r['block'])]
+        marked.append(dict(page=r['page'], block=r['block'], bbox=bb, type=lab, source=SOURCES[r['source']],
+                           codes=r['codes'], reason=reason_words(r['reason'], r['source']), text=t, confidence=None))
+    return {'schema': 'paddle-text/1', 'checked': len(found), 'blocks': marked}
 
 
 def middle_json(pages, corrected, name, version):

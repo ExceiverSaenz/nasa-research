@@ -105,6 +105,12 @@ scan with a second reading of the page. A cell that does not match is read again
 in `tables.json`. The run's page in Parsing lists those cells. Measured on 61 tables of the tensile papers, it
 corrected 8 of the 10 with an error and changed no correct cell.
 
+Paddle's running text, titles and captions are compared the same way, but nothing in them is corrected: correcting text
+from the PDF changed correct text, even when a second reader agreed. A block that does not read as the PDF text (or, on a
+scan, as the second reading) is kept, marked, in `text.json`, with how sure Paddle was of its least sure word. Review
+flags the values that come from it, and with "only values to check" shows the least sure first. Measured on the 23
+tensile papers, the check finds 75 of 88 known text errors.
+
 Every container needs an NVIDIA GPU, and each reader about 16 GB, so they are meant for a server:
 
 ```bash

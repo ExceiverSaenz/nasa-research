@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
-import { STATE, dateOf, noteOf, parserKeyOf, parserOf, pathOf, servicesOf, sizeOf, tableCheckText } from '../lib/parsing.js';
+import { STATE, dateOf, noteOf, parserKeyOf, parserOf, pathOf, servicesOf, sizeOf, tableCheckText, textCheckText, confidenceText } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import AppHeader from './AppHeader.jsx';
 import ParsedText from './ParsedText.jsx';
@@ -128,6 +128,17 @@ function PaperPanel({ run, paper, raw, onRaw }) {
             <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13 }}>
               {got.table_check.marked_cells.map((c) => <li key={`${c.page} ${c.row} ${c.col}`} style={{ overflowWrap: 'anywhere' }}>
                 Page {c.page}, row {c.row + 1}, column {c.col + 1}: <span className="c-mono">{c.text || '(empty)'}</span>{c.reason ? <span className="c-muted"> · {c.reason}</span> : null}
+              </li>)}
+            </ul>
+          </details>}
+        </div>}
+        {got && got.text_check && <div role="status" className={`pa-note${got.text_check.marked ? ' warn' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span>{textCheckText(got.text_check)}</span>
+          {got.text_check.marked_blocks.length > 0 && <details>
+            <summary>Text blocks to compare with the page, least sure first</summary>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13 }}>
+              {got.text_check.marked_blocks.map((b, i) => <li key={i} style={{ overflowWrap: 'anywhere' }}>
+                Page {b.page}, {b.type || 'block'}{b.reason ? <span className="c-muted"> · {b.reason}</span> : null}{b.confidence !== null ? <span className="c-muted"> · {confidenceText(b.confidence)}</span> : null}
               </li>)}
             </ul>
           </details>}

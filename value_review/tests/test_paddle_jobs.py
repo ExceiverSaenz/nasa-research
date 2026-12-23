@@ -73,11 +73,12 @@ class PaddleRuns(Base):
         run = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
         self.assertEqual((run['parser'], run['variant'], run['version']), ('paddleocr-vl', 'vl-1.8', '1.8+paddleocr-3.8.0'))
         manifest = json.loads((folder / '2' / 'manifest.json').read_text(encoding='utf-8'))
-        self.assertEqual(sorted(manifest['files']), ['images/page_0_image_1.jpg', 'lines.json', 'markdown.md', 'middle.json', 'tables.json'])
+        self.assertEqual(sorted(manifest['files']), ['images/page_0_image_1.jpg', 'lines.json', 'markdown.md', 'middle.json', 'tables.json', 'text.json'])
         self.assertEqual(json.loads((folder / '2' / 'tables.json').read_text(encoding='utf-8'))['schema'], 'paddle-tables/1')
         detail = self.ws.get('/api/v1/parsing/tensile/paddle today/papers/2').json()
         self.assertEqual(detail['table_check'], {'tables': 0, 'readers': [], 'corrected': 0, 'checked': 0, 'removed_rows': 0,
                                                  'marked': 0, 'marked_cells': []})
+        self.assertEqual(detail['text_check'], {'checked': 0, 'marked': 0, 'without_source': 0, 'marked_blocks': []})
         # papers added later go to Paddle without saying it (BR-D07)
         self.start(papers=['3'])
         self.assertEqual(self.finish()['done'], 1)
@@ -110,6 +111,22 @@ class PaddleRuns(Base):
         check = self.ws.get('/api/v1/parsing/tensile/paddle today/papers/2').json()['table_check']
         self.assertEqual(check, {'tables': 1, 'readers': ['mineru', 'teleocr'], 'corrected': 1, 'checked': 1, 'removed_rows': 1, 'marked': 1,
                                  'marked_cells': [{'page': 3, 'row': 2, 'col': 2, 'text': '61O', 'reason': 'figure not in the PDF text: 61'}]})
+
+    def test_the_text_check_of_a_paper(self):   # BR-D11: the marked blocks, least sure first
+        report = {'schema': 'paddle-text/1', 'checked': 40, 'blocks': [
+            {'page': 1, 'block': 2, 'bbox': [0, 0, 1, .1], 'type': 'text', 'source': 'pdf', 'codes': ['LET'], 'reason': 'letters differ', 'text': 'a', 'confidence': .91},
+            {'page': 2, 'block': 0, 'bbox': [0, 0, 1, .1], 'type': 'header', 'source': 'none', 'codes': ['SF'], 'reason': 'no second source for this block', 'text': 'b', 'confidence': None},
+            {'page': 3, 'block': 4, 'bbox': [0, 0, 1, .1], 'type': 'text', 'source': 'pdf', 'codes': ['CIF'], 'reason': 'figures differ', 'text': 'c', 'confidence': .12}]}
+        pdf = (self.root / 'papers' / 'tensile' / '2.pdf').read_bytes()
+        files = parsed(pdf, 'paddleocr-vl', '1.8+paddleocr-3.8.0')
+        files['text.json'] = json.dumps(report)
+        self.paddle.zip_for[hashlib.sha256(pdf).hexdigest()] = packed(files)
+        self.start(parser='paddle', papers=['2'])
+        self.finish()
+        check = self.ws.get('/api/v1/parsing/tensile/paddle today/papers/2').json()['text_check']
+        self.assertEqual((check['checked'], check['marked'], check['without_source']), (40, 3, 1))
+        self.assertEqual([(b['page'], b['confidence']) for b in check['marked_blocks']], [(3, .12), (1, .91), (2, None)])
+        self.assertIsNone(self.ws.get('/api/v1/parsing/tensile/paddle today/papers/2').json()['table_check'])   # this answer had none
 
     def test_tiers_belong_to_their_parser(self):
         self.assertEqual(self.start(409, parser='paddle', tier='flash'), 'other_tier')

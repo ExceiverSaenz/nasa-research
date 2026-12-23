@@ -8,7 +8,8 @@ Paddle enters as a second parser, and the three table readers run as services re
 
 An expert parses a paper set with PaddleOCR-VL 1.8 instead of MinerU, and gets tables whose errors were corrected without
 a person: from the PDF's own text where it has one, and otherwise from the agreement of three other table readers. What
-could not be checked is kept, marked, so Review can show it.
+could not be checked is kept, marked, so Review can show it. Its running text is checked against the PDF's own text too,
+and what does not match is marked, not corrected, with how sure Paddle was of it.
 
 ## Evidence
 
@@ -26,12 +27,20 @@ Measured on the 23 tensile papers (61 tables, 10 with a confirmed error), with t
 A vision-language judge (Qwen3-VL-8B) choosing among the readings was rejected: it changed 12 of 79 correct cells. Only
 10 tables had a real error, so differences of one or two tables are not conclusive.
 
+On running text (2908 units of the 23 papers, 88 with a confirmed error; `detector/metodos/README.md`), comparing with the
+PDF text, or with the spotting reading on scans, finds 75 of the 88 errors and sends 228 correct units. Eleven methods from
+the literature (dictionary, a language model's surprise, Unicode look-alikes, LaTeX validity, docTR as second reader,
+docTR's and Paddle's own word confidence) found no more errors within the same number of correct units, and correcting
+letters and figures from the PDF changed correct text in every variant (for example `Lüders` to `Lud̈ers`, `179–181` to
+`179±`). Paddle's confidence orders well (an error scores below a correct unit in 84 % of the pairs), so it orders the
+checks.
+
 ## Scope
 
 - **In scope** · A Paddle service with the same answer as the MinerU service; the table check inside it; three table
   readers (TeleOCR, MinerU2.5-Pro, Chandra 2) reached by URL; choosing the parser in the Parsing tab; keeping the check's
   report in the paper's folder; showing in Review the values that come from a marked cell.
-- **Out of scope** · Correcting text outside tables or equations;
+- **Out of scope** · Correcting running text (it is only marked, BR-D11);
   joining a table split across two pages; a judge model; running the readers on the computer of the expert (they need a
   GPU of about 16 GB).
 
@@ -42,7 +51,8 @@ A vision-language judge (Qwen3-VL-8B) choosing among the readings was rejected: 
   it is used only to check tables of pages without a text layer.
 - **BR-D02** · The service answers like the MinerU service (106): a zip with `markdown.md`, `middle.json` in the MinerU 4
   form that the app reads (pages with `page_idx` and blocks with `type`, `bbox` from 0 to 1 with the origin at the top
-  left, and `content`), `images/`, and also `tables.json`. Paddle is never imported by the review service (BR-P14).
+  left, and `content`), `images/`, and also `tables.json` and `text.json`. Paddle is never imported by the review service
+  (BR-P14).
 - **BR-D03** · Each table is checked in this order, and each step only acts on cells the earlier steps left:
   1. **PDF text.** On a page with a text layer, a cell whose sub- or superscripts the PDF marks differently is corrected
      from the PDF; a cell whose figures or letters the PDF does not have is marked. On a scan, the cell is compared with
@@ -74,6 +84,20 @@ A vision-language judge (Qwen3-VL-8B) choosing among the readings was rejected: 
   spaces or case, or the same figures). "Check this" says where the cell is and why it was marked. A value that reads
   what the cell should say, not what it read, is not flagged. When the parsing run is deleted, its marks go with it.
 
+- **BR-D11** · Every block that is not a table or a picture (text, titles, captions, headers, footnotes, formulas) is
+  compared with the PDF's visible characters of its box, or on a page without them with the spotting lines inside it,
+  after the normalizations of the measured detector (ligatures, look-alike glyphs, dashes and quotes, unverifiable glyphs
+  of symbol fonts, text beyond the box edges). A block is marked when its figures, letters, accents or sub- and
+  superscripts differ, when it is empty or repeats another block, or when it has no second source (a page number that
+  follows the paper's numbering is not). Nothing is changed: `middle.json` and `markdown.md` keep Paddle's text. Each
+  marked block gets the probability of its least sure word, from the Paddle model reading the block's crop again with
+  Paddle's text as its answer; when the model does not answer it has none, and the block stays marked.
+- **BR-D12** · In Review, a model value of an extraction that read a Paddle run needs a check (`text:block_unchecked`,
+  BR-R04) when it comes from a marked block: one of its evidence is on the block's page, inside the block's box when the
+  evidence has a box, and the block's text holds the value (the same characters without LaTeX marks, spaces or case, or
+  its figures in order). "Check this" gives the block's page and kind, why it was marked and Paddle's confidence. With
+  "only values to check", values from the least sure text come first; the rest keep their order.
+
 ## Acceptance criteria
 
 | ID | Given | When | Then |
@@ -86,8 +110,11 @@ A vision-language judge (Qwen3-VL-8B) choosing among the readings was rejected: 
 | AC-D06 | Readers that only drop a subscript | The vote runs | Paddle's reading stays |
 | AC-D07 | The Paddle service set and answering | New parsing | Paddle can be chosen; the run records `parser: paddleocr-vl` |
 | AC-D08 | A Paddle run | Add papers with MinerU | Refused with `other_version`; nothing is made |
-| AC-D09 | A finished Paddle paper | Open its folder | `markdown.md`, `middle.json`, `images/`, `lines.json`, `tables.json` and a manifest with their sha256 |
+| AC-D09 | A finished Paddle paper | Open its folder | `markdown.md`, `middle.json`, `images/`, `lines.json`, `tables.json`, `text.json` and a manifest with their sha256 |
 | AC-D10 | An extraction of a Paddle run; a value reads as a marked cell of its page | Open the paper in Review | The value needs a check; "Check this" gives the cell's page, row, column and reason; the list counts it (`test_flash_workflow.py`, `test_table_marks.py`) |
+| AC-D11 | The saved Paddle blocks, spotting lines and PDFs of the 23 papers | The text check runs | The same blocks marked, with the same codes and source, as the measured detector (`validar_texto.py`: 3315 blocks, 491 marked, no difference) |
+| AC-D12 | A block whose figures or letters differ from the PDF text; a scan with no spotting line in a block | The paper is parsed | Both are in `text.json`, with the reason and the source; Paddle's text is unchanged (`test_text.py`) |
+| AC-D13 | An extraction of a Paddle run; a value held by a marked block of its page | Open the paper in Review | The value needs a check; "Check this" gives the page, the reason and the confidence; with only values to check, the least sure come first (`test_text_marks.py`, `test_flash_workflow.py`, `fieldFit.test.js`, `review-schema.spec.js`) |
 
 ## Constraints
 

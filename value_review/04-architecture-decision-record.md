@@ -1577,3 +1577,7 @@ fewer corrections, never a guessed value. `tables.json` keeps what was changed a
 - Chandra's weights restrict some uses; the licences must be reviewed before a public deployment.
 - TeleOCR is called with its own prompts on a plain `vllm serve`; whether its custom logits processor matters is checked
   against the measured readings on the first real run.
+- Running text is checked in the same service (BR-D11), against the PDF's characters or the spotting lines, and only
+  marked: no correction of text met the rule of changing no correct text (measured 2026-12-22). The model reads each
+  marked block again to give the probability of its least sure word, which only orders what to check first; the
+  confidence of a second reader and nine other methods from the literature did not improve the check (2026-12-20).

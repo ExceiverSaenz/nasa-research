@@ -103,6 +103,18 @@ export const flashNotice = (tier) => (tier === 'flash'
   ? 'These values come from text read with Flash, the fastest way of Parsing. It can have wrong characters, mostly in scanned papers. Compare each value with the page.'
   : null);
 
+// What Paddle's text check found on a paper, in one line (OP-P07 `text_check`, 107); null when the paper has none.
+export function textCheckText(check) {
+  if (!check) return null;
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const all = typeof check.checked === 'number' ? `${n(check.checked, 'text block', 'text blocks')} compared with the PDF text or a second reading of the page. ` : '';
+  const none = check.without_source ? ` (${check.without_source} with no second reading)` : '';
+  return `${all}${check.marked ? `${n(check.marked, 'block', 'blocks')} could not be confirmed${none}: compare ${check.marked === 1 ? 'it' : 'them'} with the page.` : 'All read the same.'} Nothing in the text was changed.`;
+}
+
+// How sure Paddle was of its reading of a block, in words (BR-D11); '' when it was not measured.
+export const confidenceText = (c) => (typeof c === 'number' ? `Paddle's least sure word here: ${Math.round(c * 100)} %` : '');
+
 // What Paddle's table check did on a paper, in one line (OP-P07 `table_check`, 107); null when the paper has none.
 export function tableCheckText(check) {
   if (!check) return null;

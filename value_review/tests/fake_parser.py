@@ -37,6 +37,7 @@ def parsed(pdf, name='mineru', version='4.0.12'):
 
 
 PADDLE_TABLES = json.dumps({'schema': 'paddle-tables/1', 'readers': {'teleocr': None, 'mineru': None, 'chandra': None}, 'tables': []})
+PADDLE_TEXT = json.dumps({'schema': 'paddle-text/1', 'checked': 0, 'blocks': []})
 
 
 class FakeParser:
@@ -77,6 +78,7 @@ class FakeParser:
                     files = parsed(pdf, fake.name, fake.version)
                     if fake.name == 'paddleocr-vl':
                         files['tables.json'] = PADDLE_TABLES
+                        files['text.json'] = PADDLE_TEXT
                     self.answer(200, fake.zip_for.get(sha) or packed(files), 'application/zip')
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)

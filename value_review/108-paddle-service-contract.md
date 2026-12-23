@@ -14,7 +14,8 @@
   - `readers` is `{teleocr, mineru, chandra}`, each `{configured, ready}`.
 - **`POST /parse?tier=vl-1.8`**, the body is the PDF → 200 `application/zip` with:
   - `markdown.md`, `middle.json`, `images/*`, as the MinerU service gives them;
-  - `tables.json`, the table check (below).
+  - `tables.json`, the table check (below);
+  - `text.json`, the text check (below).
   
   One PDF at a time; others wait.
 
@@ -93,8 +94,30 @@ for 19 pages; about 16 GB of GPU each.
 The Paddle model itself is `PaddleOCR-VL-1.8-0.9B` behind `paddleocr genai_server` with vLLM 0.19.0, at
 `PADDLE_MODEL_URL` (`paddle_service/model/`).
 
+## `text.json`
+
+```json
+{"schema": "paddle-text/1", "checked": 412,
+ "blocks": [{"page": 2, "block": 5, "bbox": [0.1, 0.2, 0.9, 0.4], "type": "text", "source": "pdf | spotting | none",
+             "codes": ["CIF", "LET"], "reason": "figures differ from the PDF text: \"5l0\" / \"510\"",
+             "text": "…Paddle's text, as in middle.json…", "confidence": 0.31}]}
+```
+
+- `checked` counts the blocks compared: every block that is not a table or a picture.
+- `blocks` lists only the marked ones. `codes`: `CIF` figures, `LET` letters, `ACE` accents, `POS` sub- or superscript
+  position, `EST` structure (an empty block, text repeated in another block), `SF` no second source.
+- `source`: what the block was compared with: the PDF's visible characters, the spotting reading of the same region, or
+  nothing.
+- `confidence`: the probability of the least sure word of `text` when the Paddle model reads it again as its answer to
+  the block's image (vLLM `prompt_logprobs`, one request per marked block); null when the model did not answer. A word's
+  probability is that of its least sure token.
+
 ## Checked against the measured run
 
 `detector/validar_servicio.py` (outside the repository) runs `paddle_service/tables` on the 61 tables from the saved
 Paddle blocks, spotting lines, PDFs and readers' answers, and compares every cell with the measured pipeline: no
 difference; 8 of 10 tables with an error corrected, 14 cells left marked, 145 checked by unanimity (2026-12-19).
+
+`detector/validar_texto.py` runs `paddle_service/textcheck` on every block of the 23 papers and compares it with the
+measured detector (`config_final.json`): 3315 blocks, 491 marked, no difference in codes or source (2026-12-22). The
+confidence of `paddle_service/document.lowest_word` equals the measured one on the 2929 scored blocks.

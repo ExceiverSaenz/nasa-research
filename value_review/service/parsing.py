@@ -327,6 +327,25 @@ def table_check(folder):
             'marked': len(marked), 'marked_cells': marked[:MAX_MARKED]}
 
 
+def text_check(folder):
+    """What Paddle's text check found on a paper (``text.json``, 108), or None when the paper has none: how many blocks it
+    compared, by what, and the marked blocks, least sure first (BR-D11)."""
+    data = _object(folder / 'text.json')
+    blocks = data.get('blocks') if data.get('schema') == 'paddle-text/1' else None
+    if not isinstance(blocks, list):
+        return None
+    blocks = [b for b in blocks if isinstance(b, dict)]
+
+    def sure(b):
+        c = b.get('confidence')
+        return c if isinstance(c, (int, float)) and not isinstance(c, bool) else 2   # without one: last
+    marked = [{'page': b.get('page'), 'type': _text(b.get('type')), 'source': _text(b.get('source')), 'reason': _text(b.get('reason')),
+               'confidence': None if sure(b) == 2 else sure(b)} for b in sorted(blocks, key=sure)]
+    checked = data.get('checked')
+    return {'checked': checked if isinstance(checked, int) and not isinstance(checked, bool) else None, 'marked': len(marked),
+            'without_source': sum(b['source'] == 'none' for b in marked), 'marked_blocks': marked[:MAX_MARKED]}
+
+
 def install_parsing(app, config):
     """GET /parsing, GET /parsing/{set}/{run}, GET /parsing/{set}/{run}/papers/{paper} and its images."""
     def run_folder(set_name, run_name):
@@ -372,7 +391,7 @@ def install_parsing(app, config):
         return {'paper': paper, 'state': state, 'verified': verified, 'markdown': None if text is None else text[:MAX_MARKDOWN],
                 'truncated': text is not None and len(text) > MAX_MARKDOWN, 'files': files,
                 'pdf_sha256': _sha(pdf), 'manifest_sha256': _text(_object(here / 'manifest.json').get('pdf_sha256')),
-                'table_check': table_check(here)}
+                'table_check': table_check(here), 'text_check': text_check(here)}
 
     @app.get('/api/v1/parsing/{set_name}/{run_name}/papers/{paper}/images/{name}')
     def get_parsed_image(set_name: str, run_name: str, paper: str, name: str):

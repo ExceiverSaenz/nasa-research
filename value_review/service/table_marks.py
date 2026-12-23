@@ -26,15 +26,20 @@ def _object(path):
     return data if isinstance(data, dict) else {}
 
 
-def marked_tables(workspace, results_dir, paper):
-    """[{page, bbox, cells: [{row, col, text, reason}]}] of the paper's tables with marked cells; [] when the extraction
-    did not read a Paddle run, or the run or its file is not there."""
+def paper_folder(workspace, results_dir, paper):
+    """The folder of ``paper`` in the parsing run the extraction read (``run.json``: ``input: parsed/<run>``), or None."""
     run = _object(Path(results_dir) / 'run.json')
     name, set_name = run.get('input'), run.get('set')
     if workspace is None or not isinstance(name, str) or not name.startswith(PARSED) or not isinstance(set_name, str):
-        return []
+        return None
     folder = parsing.find_run(workspace, set_name, name[len(PARSED):])
-    here = folder / str(paper) if folder is not None and str(paper).isdigit() else None
+    return folder / str(paper) if folder is not None and str(paper).isdigit() else None
+
+
+def marked_tables(workspace, results_dir, paper):
+    """[{page, bbox, cells: [{row, col, text, reason}]}] of the paper's tables with marked cells; [] when the extraction
+    did not read a Paddle run, or the run or its file is not there."""
+    here = paper_folder(workspace, results_dir, paper)
     data = _object(here / 'tables.json') if here is not None else {}
     if data.get('schema') != 'paddle-tables/1' or not isinstance(data.get('tables'), list):
         return []

@@ -2,13 +2,15 @@
 checked out. It keeps nothing.
 
     GET  /health              who it is, the tier it can run now, and which table readers answer
-    POST /parse?tier=vl-1.8   the body is a PDF; the answer is a zip with markdown.md, middle.json, images/ and tables.json
+    POST /parse?tier=vl-1.8   the body is a PDF; the answer is a zip with markdown.md, middle.json, images/, tables.json
+                              and text.json
 
 The model runs behind `paddleocr genai_server` at PADDLE_MODEL_URL; the table readers at PADDLE_TELEOCR_URL,
 PADDLE_MINERU_VL_URL and PADDLE_CHANDRA_URL (table_readers/). It is the only program that imports Paddle and PyMuPDF.
 It has no password: publish it on a private network only.
 """
 import importlib.metadata
+import base64
 import io
 import json
 import logging
@@ -45,7 +47,7 @@ SPOT = dict(use_layout_detection=False, prompt_label='spotting', temperature=0.0
 
 app = FastAPI(openapi_url=None)
 one_at_a_time = threading.Lock()
-state = {'model': False, 'readers': {k: None for k in READERS}}
+state = {'model': False, 'model_id': None, 'readers': {k: None for k in READERS}}
 log = logging.getLogger('uvicorn.error')
 _pipe = []
 
@@ -62,9 +64,11 @@ def watch():
     """Asks the model and the readers every few seconds, beside the requests."""
     while True:
         try:
-            state['model'] = bool(MODEL_URL) and httpx.get(f'{MODEL_URL}/v1/models', timeout=5).status_code == 200
-        except (httpx.HTTPError, httpx.InvalidURL):
-            state['model'] = False
+            got = httpx.get(f'{MODEL_URL}/v1/models', timeout=5) if MODEL_URL else None
+            state['model'] = got is not None and got.status_code == 200
+            state['model_id'] = got.json()['data'][0]['id'] if state['model'] else None
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, IndexError):
+            state['model'], state['model_id'] = False, None
         for name, url in READERS.items():
             try:
                 got = httpx.get(f'{url}/health', timeout=5).json()
@@ -79,6 +83,28 @@ def post_reader(url, png):
                         timeout=httpx.Timeout(READER_MINUTES * 60, connect=10))
     answer.raise_for_status()
     return [(t['bbox'], t['html']) for t in answer.json()['tables']]
+
+
+def ask_model(rendered):
+    """`ask` for document.score_blocks: the block's crop of the page as Paddle read it (200 DPI), sent to the model with
+    Paddle's text as the answer."""
+    pages = {}
+
+    def ask(block):
+        pg = block['page']
+        if pg not in pages:
+            pages[pg] = rendered[pg - 1].render(scale=DPI / 72).to_pil().convert('RGB')
+        im = pages[pg]
+        x0, y0, x1, y1 = block['bbox']
+        crop = im.crop((int(x0 * im.width), int(y0 * im.height), int(x1 * im.width + .999), int(y1 * im.height + .999)))
+        data = io.BytesIO()
+        crop.save(data, format='PNG')
+        url = 'data:image/png;base64,' + base64.b64encode(data.getvalue()).decode()
+        answer = httpx.post(f'{MODEL_URL}/v1/chat/completions', timeout=120,
+                            json=document.scoring_request(state['model_id'], url, block['type'], block['text']))
+        answer.raise_for_status()
+        return document.answer_tokens(answer.json().get('prompt_logprobs'), block['text'])
+    return ask
 
 
 def parse(pdf):
@@ -99,6 +125,9 @@ def parse(pdf):
         live = {k: READERS[k] for k, model in readers.items() if model}
         with fitz.open(stream=pdf, filetype='pdf') as doc:
             corrected, report = document.check_tables(pages, spotting, doc, document.ask_readers(live, render, post_reader), readers)
+            text_report = document.check_text(pages, spotting, doc)
+        if state['model_id']:
+            document.score_blocks(text_report, ask_model(rendered))
         rendered.close()
         for (n, j), html in corrected.items():
             res[n]['parsing_res_list'][j].content = html
@@ -121,6 +150,7 @@ def parse(pdf):
             archive.writestr('markdown.md', markdown)
             archive.writestr('middle.json', json.dumps(middle, ensure_ascii=False))
             archive.writestr('tables.json', json.dumps(report, ensure_ascii=False, indent=1))
+            archive.writestr('text.json', json.dumps(text_report, ensure_ascii=False, indent=1))
             for name, data in files.items():
                 archive.writestr(name, data)
         return out.getvalue()

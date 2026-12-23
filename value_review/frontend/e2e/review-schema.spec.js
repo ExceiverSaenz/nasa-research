@@ -72,3 +72,21 @@ test('a value from a table cell that the table check could not confirm', async (
   await expect(page.getByText(/^Page 1, row 3, column 2: read as .+ \(figure not in the PDF text\)\.$/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('marked-cell.png') });
 });
+
+test('a value from text that the text check could not confirm', async ({ page, server }) => {   // AC-D13
+  const source = await runOnV2(server);
+  await page.route(`**/api/v1/sources/${source}/papers/7`, async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    const o = body.original.observations.find((x) => x.feature_id === 'yield_strength');
+    body.checks[o.observation_id] = { action: ['text:block_unchecked'],
+      text_blocks: [{ page: 2, type: 'text', source: 'pdf', reason: 'figures differ from the PDF text: "5l0" / "510"', confidence: 0.31 }] };
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.goto(`/#/review/${source}/paper/7`);
+  await page.getByRole('button', { name: 'By value' }).click();
+  await pickScope(page, 'yield_strength');
+  await expect(page.getByText('This value comes from text that does not read as the PDF text or a second reading of the page. Compare it with the page.')).toBeVisible();
+  await expect(page.getByText(`Page 2, text: figures differ from the PDF text: "5l0" / "510". Paddle's least sure word here: 31 %.`)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('marked-text.png') });
+});

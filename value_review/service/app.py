@@ -45,7 +45,7 @@ from .errors import ApiError, body, install
 from .library import WIDTH_DEFAULT, Library
 from . import sources as pairs
 from . import workspace
-from . import table_marks
+from . import table_marks, text_marks
 from .review_binding import bind, fields_for
 
 log = logging.getLogger('value_review')
@@ -316,18 +316,23 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
         return bind(c.folders()[0], schema_store, seed_schemas)
 
     def review_of(bound, original, marks=None):
-        """(fields, checks) of one paper under its binding (BR-R02, BR-R04). ``marks``: the marked table cells of its
-        values (marks_of), which also need a check (BR-D10)."""
+        """(fields, checks) of one paper under its binding (BR-R02, BR-R04). ``marks``: the marked table cells and text
+        blocks of its values (marks_of), which also need a check (BR-D10, BR-D12)."""
         fields = fields_for(bound, original)
         checks = model_checks(original, fields, bound=bound['content'] is not None)
-        for oid in marks or {}:
-            checks.setdefault(oid, []).append(table_marks.CODE)
+        for key, code in (('table_cells', table_marks.CODE), ('text_blocks', text_marks.CODE)):
+            for oid in (marks or {}).get(key, {}):
+                checks.setdefault(oid, []).append(code)
         return fields, checks
 
     def marks_of(c, paper, original):
-        """{observation_id: [cell]} of the values that come from a table cell Paddle could not confirm (BR-D10)."""
-        tables = table_marks.marked_tables(config.workspace, c.folders()[0], paper)
-        return table_marks.on_values(original, tables) if tables else {}
+        """{table_cells: {observation_id: [cell]}, text_blocks: {observation_id: [block]}}: the values that come from a
+        table cell or a text block Paddle could not confirm (BR-D10, BR-D12)."""
+        results = c.folders()[0]
+        tables = table_marks.marked_tables(config.workspace, results, paper)
+        blocks = text_marks.marked_blocks(config.workspace, results, paper)
+        return {'table_cells': table_marks.on_values(original, tables) if tables else {},
+                'text_blocks': text_marks.on_values(original, blocks) if blocks else {}}
 
     # --- OP-11 -----------------------------------------------------------------
     @app.get(f'{API}/health')
@@ -385,7 +390,8 @@ def create_app(config: Config | None = None, web_dir=WEB, clock=utc_now) -> Fast
         response.headers['ETag'] = _etag(k)
         out = {'original': original, 'version': k, 'current': state, 'draft': draft,
                'schema_ref': bound['ref'], 'schema_problem': bound['problem'], 'input_tier': bound['tier'], 'fields': fields,
-               'checks': {oid: {'action': codes, **({'table_cells': marks[oid]} if oid in marks else {})} for oid, codes in checks.items()},
+               'checks': {oid: {'action': codes, **{k: marks[k][oid] for k in ('table_cells', 'text_blocks') if oid in marks[k]}}
+                          for oid, codes in checks.items()},
                # the columns a value may be moved to or added in (BR-R03); kept for older clients
                'feature_catalog': [{'feature_id': f['field_id'], 'label': f['label']} for f in fields if not f['calculated']],
                'draft_stale': bool(draft and draft['base_version'] != k),
