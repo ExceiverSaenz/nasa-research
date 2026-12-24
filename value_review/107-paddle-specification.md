@@ -1,7 +1,8 @@
 # Specification · Parsing with PaddleOCR-VL and checking its tables
 
 **Reference** · [103-parse-specification.md](103-parse-specification.md) (making a run);
-[108-paddle-service-contract.md](108-paddle-service-contract.md); ADR-049. Decisions taken with the user on 2026-12-19:
+[108-paddle-service-contract.md](108-paddle-service-contract.md); ADR-049, ADR-050;
+[110-s10-integration-report.md](110-s10-integration-report.md). Decisions taken with the user on 2026-12-19:
 Paddle enters as a second parser, and the three table readers run as services reached by URL.
 
 ## Objective
@@ -32,7 +33,18 @@ PDF text, or with the spotting reading on scans, finds 75 of the 88 errors and s
 the literature (dictionary, a language model's surprise, Unicode look-alikes, LaTeX validity, docTR as second reader,
 docTR's and Paddle's own word confidence) found no more errors within the same number of correct units, and correcting
 letters and figures from the PDF changed correct text in every variant (for example `Lüders` to `Lud̈ers`, `179–181` to
-`179±`). Paddle's confidence orders well (an error scores below a correct unit in 84 % of the pairs), so it orders the
+`179±`). The detector used now, S10, came out of a second round of experiments and was frozen before it was tried on the
+silicon carbide papers (weighted cost: 1 per minor error missed or correct unit marked, 20 per relevant and 100 per
+critical error missed):
+
+| Units | Detector | Errors marked | Severe errors marked | Correct units marked | Weighted cost |
+|---|---|---|---|---|---|
+| Tensile, 2908 | the earlier one | 75 of 88 | 21 of 26 | 228 | 496 |
+| | S10 | 80 of 88 | 26 of 26 | 91 | 99 |
+| Silicon carbide, 1957 | the earlier one | 94 of 101 | 19 of 21 | 190 | 235 |
+| | S10 | 92 of 101 | 19 of 21 | 102 | 149 |
+
+Paddle's confidence orders well (an error scores below a correct unit in 84 % of the pairs), so it orders the
 checks.
 
 ## Scope
@@ -85,18 +97,32 @@ checks.
   what the cell should say, not what it read, is not flagged. When the parsing run is deleted, its marks go with it.
 
 - **BR-D11** · Every block that is not a table or a picture (text, titles, captions, headers, footnotes, formulas) is
-  compared with the PDF's visible characters of its box, or on a page without them with the spotting lines inside it,
-  after the normalizations of the measured detector (ligatures, look-alike glyphs, dashes and quotes, unverifiable glyphs
-  of symbol fonts, text beyond the box edges). A block is marked when its figures, letters, accents or sub- and
-  superscripts differ, when it is empty or repeats another block, or when it has no second source (a page number that
-  follows the paper's numbering is not). Nothing is changed: `middle.json` and `markdown.md` keep Paddle's text. Each
-  marked block gets the probability of its least sure word, from the Paddle model reading the block's crop again with
-  Paddle's text as its answer; when the model does not answer it has none, and the block stays marked.
+  checked, and marked or accepted, by the frozen S10 detector. Nobody is asked, and nothing is changed: `middle.json` and
+  `markdown.md` keep Paddle's text.
+  - Paddle's text is compared with the PDF's visible characters of its box, and with the spotting lines, MinerU and docTR.
+    The rules see different letters, figures, accents or sub- and superscripts, an empty or repeated block, a block with
+    no second source, and a minus sign that is printed on the page and missing in the text.
+  - A frozen model of three values (is there a mark, is the text far from MinerU's, how many readings differ) decides.
+    MiniCPM-OCR-Jev then looks at crops of the differences. It can only silence a mark: at 0.95 or more, when no other
+    reading scores better there, and never a sub- or superscript or a minus sign.
+  - A reading is asked for only while it can change the decision, in the order Jev, MinerU, docTR; spotting is already
+    there, because the tables use it. The decision is the one of asking for everything.
+  - Formulas keep the earlier rule, their letters and figures against one source: S10 was not measured on them.
+  - Each marked block gets the probability of its least sure word, from the Paddle model reading the block's crop again
+    with Paddle's text as its answer; when the model does not answer it has none, and the block stays marked.
 - **BR-D12** · In Review, a model value of an extraction that read a Paddle run needs a check (`text:block_unchecked`,
   BR-R04) when it comes from a marked block: one of its evidence is on the block's page, inside the block's box when the
   evidence has a box, and the block's text holds the value (the same characters without LaTeX marks, spaces or case, or
   its figures in order). "Check this" gives the block's page and kind, why it was marked and Paddle's confidence. With
   "only values to check", values from the least sure text come first; the rest keep their order.
+- **BR-D13** · A failure never accepts a block and never stops a paper. A page of 200 letters and figures or more where a
+  reader gave fewer than half of Paddle's is read once more (spotting, with the pictures painted white) and the longer
+  reading is kept; when it is still partial, that reading failed. A service that is not set, does not answer, answers
+  something else or takes too long failed too; after three failures in a row it is not asked again in that paper. A block
+  that needed a failed reading stays marked (`NC`), and the reason names the reading. An error inside the check marks the
+  blocks of its page.
+- **BR-D14** · `text_trace.json` keeps, for every block, what the rules saw, the readings it needed, those that failed,
+  Jev's answers and why it stopped. It is evidence for a developer; Review does not show it.
 
 ## Acceptance criteria
 
@@ -110,11 +136,15 @@ checks.
 | AC-D06 | Readers that only drop a subscript | The vote runs | Paddle's reading stays |
 | AC-D07 | The Paddle service set and answering | New parsing | Paddle can be chosen; the run records `parser: paddleocr-vl` |
 | AC-D08 | A Paddle run | Add papers with MinerU | Refused with `other_version`; nothing is made |
-| AC-D09 | A finished Paddle paper | Open its folder | `markdown.md`, `middle.json`, `images/`, `lines.json`, `tables.json`, `text.json` and a manifest with their sha256 |
+| AC-D09 | A finished Paddle paper | Open its folder | `markdown.md`, `middle.json`, `images/`, `lines.json`, `tables.json`, `text.json`, `text_trace.json` and a manifest with their sha256 |
 | AC-D10 | An extraction of a Paddle run; a value reads as a marked cell of its page | Open the paper in Review | The value needs a check; "Check this" gives the cell's page, row, column and reason; the list counts it (`test_flash_workflow.py`, `test_table_marks.py`) |
-| AC-D11 | The saved Paddle blocks, spotting lines and PDFs of the 23 papers | The text check runs | The same blocks marked, with the same codes and source, as the measured detector (`validar_texto.py`: 3315 blocks, 491 marked, no difference) |
-| AC-D12 | A block whose figures or letters differ from the PDF text; a scan with no spotting line in a block | The paper is parsed | Both are in `text.json`, with the reason and the source; Paddle's text is unchanged (`test_text.py`) |
+| AC-D11 | The saved readings of the 4,865 measured units | The text check runs | The decisions of S10 as it was frozen (`validar_s10.py`, `test_engine.py`; the one difference is in 110) |
+| AC-D12 | A block whose figures or letters differ, in a PDF with text and in a scan | The paper is parsed | It is in `text.json`, with the reason and the source; Paddle's text is unchanged (`test_text.py`, `test_server.py`) |
 | AC-D13 | An extraction of a Paddle run; a value held by a marked block of its page | Open the paper in Review | The value needs a check; "Check this" gives the page, the reason and the confidence; with only values to check, the least sure come first (`test_text_marks.py`, `test_flash_workflow.py`, `fieldFit.test.js`, `review-schema.spec.js`) |
+| AC-D14 | Any subset of the readings | The rule stops | The decision is the one of all the readings; a block that nothing can change asks for nothing (`test_engine.py`) |
+| AC-D15 | A reading service that is down, slow, partial or answers something else | The paper is parsed | It ends; no block in doubt is accepted; the reason names the reading (`test_readers.py`, `test_text.py`, `test_engine.py`) |
+| AC-D16 | The spotting pass fails, or an error breaks the check of a page | The paper is parsed | It ends, with the blocks concerned marked (`test_server.py`, `test_text.py`) |
+| AC-D17 | A run made before S10 | It is opened; papers are added | Its marks are read as before; new papers are refused with `other_version` (`test_text_marks.py`, `test_paddle_jobs.py`) |
 
 ## Constraints
 
@@ -125,4 +155,5 @@ checks.
 - Each reader runs in its own container the way it was measured (108), because TeleOCR has no client for a remote server
   and its engine adds a logits processor. The images have not been built or run on a GPU yet: the first real run is
   compared with the measured readings before it is trusted.
+- The images of the text readings (`text_readers/Dockerfile`) have not been built either (110).
 - Paddle's boxes are taken as given on the page Paddle read; a page that Paddle turned has not been tested.

@@ -4,18 +4,18 @@
 **Consumer** · `service/parsing_jobs.py`
 **Interface** · HTTP on port 8778, inside the container network only
 **Reference** · [107-paddle-specification.md](107-paddle-specification.md); the same answer as
-[106-mineru-service-contract.md](106-mineru-service-contract.md); ADR-049
+[106-mineru-service-contract.md](106-mineru-service-contract.md); ADR-049, ADR-050
 
 ## Operations
 
-- **`GET /health`** → `{parser: "paddleocr-vl", version, tiers, device, busy, readers}`.
-  - `version` is `"1.8+paddleocr-3.8.0"`; it changes only with the model or the pipeline.
+- **`GET /health`** → `{parser: "paddleocr-vl", version, tiers, device, busy, readers, text_readers}`.
+  - `version` is `"1.8+paddleocr-3.8.0+s10"`; it changes only with the model, the pipeline or the text check.
   - `tiers` is `["vl-1.8"]` when the Paddle model answers, else `[]`.
-  - `readers` is `{teleocr, mineru, chandra}`, each `{configured, ready}`.
+  - `readers` is `{teleocr, mineru, chandra}`, each `{configured, ready}`; `text_readers` is `{mineru, doctr, jev}`, the same way.
 - **`POST /parse?tier=vl-1.8`**, the body is the PDF → 200 `application/zip` with:
   - `markdown.md`, `middle.json`, `images/*`, as the MinerU service gives them;
   - `tables.json`, the table check (below);
-  - `text.json`, the text check (below).
+  - `text.json`, the text check, and `text_trace.json`, how each block was decided (below).
   
   One PDF at a time; others wait.
 
@@ -24,7 +24,8 @@
 | Not a PDF, an unknown tier; larger than 100 MB | 400; 413, `{message}` |
 | The Paddle model does not answer | 503 `{message}` |
 | Paddle fails, or the GPU has no memory left | 500 `{message}`; the whole error is in the container's log |
-| A reader fails or is missing | Not an error: the check goes on without it (BR-D05) |
+| A reader fails or is missing | Not an error: the check goes on without it (BR-D05, BR-D13) |
+| The spotting pass fails | Not an error: the text check reads again the pages it needs (BR-D13) |
 
 It keeps no file and has no password: on another computer, publish it on a private network only.
 
@@ -33,7 +34,7 @@ It keeps no file and has no password: on another computer, publish it on a priva
 The subset of MinerU 4 that the app reads (105):
 
 ```json
-{"metadata": {"producer": {"name": "paddleocr-vl", "version": "1.8+paddleocr-3.8.0"}},
+{"metadata": {"producer": {"name": "paddleocr-vl", "version": "1.8+paddleocr-3.8.0+s10"}},
  "pages": [{"page_idx": 0, "blocks": [
    {"type": "text", "bbox": [0.1, 0.2, 0.9, 0.25], "content": "…"},
    {"type": "table", "bbox": [0.1, 0.3, 0.9, 0.6], "content": [
@@ -94,23 +95,58 @@ for 19 pages; about 16 GB of GPU each.
 The Paddle model itself is `PaddleOCR-VL-1.8-0.9B` behind `paddleocr genai_server` with vLLM 0.19.0, at
 `PADDLE_MODEL_URL` (`paddle_service/model/`).
 
+## The readings of the text check
+
+Three services, asked only for the pages that need them (BR-D11). An unset variable means that reading always fails, and
+what needed it stays marked (BR-D13).
+
+| Paddle variable | Service | Operation |
+|---|---|---|
+| `PADDLE_MINERU_URL` | the MinerU service (106) with `MINERU_MODEL_VLM_ENGINE=vllm` | `POST /blocks?pages=1,4` |
+| `PADDLE_DOCTR_URL` | `text_readers/doctr_server.py`: python-doctr 1.2.0, `db_resnet50` + `parseq`, 300 DPI | `POST /blocks?pages=1,4` |
+| `PADDLE_JEV_URL` | the score service of MiniCPM-OCR-Jev, as its authors publish it | `POST /v1/rm/score` |
+
+- **`POST /blocks`**, the body is the PDF → 200 `{version, pages: {"4": [{type, bbox, text}]}}`, `bbox` from 0 to 1 of the
+  page, origin at the top left; a page that could not be read is null; docTR gives lines, without `type`. 400 not a PDF or
+  a wrong `pages`; 413 larger than 100 MB; 503 the model is loading; 500 it failed. The client sends 8 pages at a time.
+- **`POST /v1/rm/score`** → for groups of 8 crops with a text, the probability that the text is what the crop shows.
+- Each request waits up to `PADDLE_READER_MINUTES` (10).
+
+`text_readers/Dockerfile` has one image for each (Compose profile `text-readers`). The measured run did not record the
+commit of Jev's code nor the revision of its weights: the image takes the last ones published before that run.
+
 ## `text.json`
 
 ```json
-{"schema": "paddle-text/1", "checked": 412,
- "blocks": [{"page": 2, "block": 5, "bbox": [0.1, 0.2, 0.9, 0.4], "type": "text", "source": "pdf | spotting | none",
-             "codes": ["CIF", "LET"], "reason": "figures differ from the PDF text: \"5l0\" / \"510\"",
+{"schema": "paddle-text/2", "checked": 412,
+ "blocks": [{"page": 2, "block": 5, "bbox": [0.1, 0.2, 0.9, 0.4], "type": "text", "source": "pdf | mineru | spotting | none",
+             "codes": ["CIF", "NC"], "reason": "figures differ from the PDF text: \"5l0\" / \"510\"; not checked: no answer from docTR",
              "text": "…Paddle's text, as in middle.json…", "confidence": 0.31}]}
 ```
 
-- `checked` counts the blocks compared: every block that is not a table or a picture.
+- `checked` counts the blocks checked: every block that is not a table or a picture. An empty box whose text is in another
+  box of its group is not counted.
 - `blocks` lists only the marked ones. `codes`: `CIF` figures, `LET` letters, `ACE` accents, `POS` sub- or superscript
-  position, `EST` structure (an empty block, text repeated in another block), `SF` no second source.
-- `source`: what the block was compared with: the PDF's visible characters, the spotting reading of the same region, or
-  nothing.
+  position, `MENOS` a printed minus sign that the text lacks, `EST` structure (an empty block, text repeated in another
+  block), `SF` no second source, `NC` a needed reading failed.
+- `source`: what the differences in `reason` come from; the decision may use the other readings too.
 - `confidence`: the probability of the least sure word of `text` when the Paddle model reads it again as its answer to
   the block's image (vLLM `prompt_logprobs`, one request per marked block); null when the model did not answer. A word's
   probability is that of its least sure token.
+- `paddle-text/1`, from runs made before S10, has the same fields without `MENOS`, `NC` and `mineru`; the app reads both.
+
+## `text_trace.json`
+
+```json
+{"schema": "paddle-text-trace/1", "detector": "S10", "model_sha256": "f8f43490…", "order": ["spotting", "jev", "mineru", "doctr"],
+ "blocks": [{"page": 2, "block": 5, "type": "text", "doubt": true, "rules": ["CIF"], "source": "pdf",
+             "readings": ["mineru", "spotting"], "failed": [], "needed": ["jev", "mineru"],
+             "jev": [{"text": "…", "box": [72.0, 100.1, 180.2, 112.4], "score": 0.12}],
+             "stopped": "marked: nothing left to ask could change it"}]}
+```
+
+One entry per block checked. `readings` are those that arrived for the page, `needed` those asked for because of this
+block, `failed` those that did not come; `box` is in points of the page.
 
 ## Checked against the measured run
 
@@ -118,6 +154,5 @@ The Paddle model itself is `PaddleOCR-VL-1.8-0.9B` behind `paddleocr genai_serve
 Paddle blocks, spotting lines, PDFs and readers' answers, and compares every cell with the measured pipeline: no
 difference; 8 of 10 tables with an error corrected, 14 cells left marked, 145 checked by unanimity (2026-12-19).
 
-`detector/validar_texto.py` runs `paddle_service/textcheck` on every block of the 23 papers and compares it with the
-measured detector (`config_final.json`): 3315 blocks, 491 marked, no difference in codes or source (2026-12-22). The
-confidence of `paddle_service/document.lowest_word` equals the measured one on the 2929 scored blocks.
+`detector/validar_s10.py` runs `paddle_service/textcheck` on every block of the 23 tensile and 11 silicon carbide papers
+with their saved readings, and compares it with the frozen S10 (110). The confidence of `paddle_service/document.lowest_word` equals the measured one on the 2929 scored blocks.

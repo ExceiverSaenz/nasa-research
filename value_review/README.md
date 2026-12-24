@@ -105,20 +105,24 @@ scan with a second reading of the page. A cell that does not match is read again
 in `tables.json`. The run's page in Parsing lists those cells. Measured on 61 tables of the tensile papers, it
 corrected 8 of the 10 with an error and changed no correct cell.
 
-Paddle's running text, titles and captions are compared the same way, but nothing in them is corrected: correcting text
-from the PDF changed correct text, even when a second reader agreed. A block that does not read as the PDF text (or, on a
-scan, as the second reading) is kept, marked, in `text.json`, with how sure Paddle was of its least sure word. Review
-flags the values that come from it, and with "only values to check" shows the least sure first. Measured on the 23
-tensile papers, the check finds 75 of 88 known text errors.
+Paddle's running text, titles and captions are checked too, but nothing in them is corrected: correcting text from the
+PDF changed correct text, even when a second reader agreed. Each block is compared with the PDF's text and, only when it
+can change the decision, with three more readings: MinerU, docTR and MiniCPM-OCR-Jev, which looks at a crop. A block in
+doubt is kept, marked, in `text.json`, with how sure Paddle was of its least sure word; `text_trace.json` says how each
+block was decided. Nobody is asked while a paper is parsed, and a reading that fails leaves the block marked. Review flags
+the values that come from marked blocks, and with "only values to check" shows the least sure first. Measured on the 23
+tensile papers, the check marks 80 of 88 known text errors and 91 correct blocks of 2,820
+([110-s10-integration-report.md](110-s10-integration-report.md)).
 
 Every container needs an NVIDIA GPU, and each reader about 16 GB, so they are meant for a server:
 
 ```bash
-docker compose -f value_review/compose.yaml -f value_review/compose.paddle.yaml --profile paddle --profile readers up -d --build
+docker compose -f value_review/compose.yaml -f value_review/compose.paddle.yaml --profile paddle --profile readers --profile text-readers up -d --build
 ```
 
 Without `--profile readers`, or with a reader that does not answer, the tables are checked against the PDF's text only
-and the rest stays marked. Readers on another computer are set with `REVIEW_TELEOCR_URL`, `REVIEW_MINERU_VL_URL` and
+and the rest stays marked. Without `--profile text-readers`, about 20 GB more, more text blocks stay marked; those
+services on another computer are set with `REVIEW_TEXT_MINERU_URL`, `REVIEW_DOCTR_URL` and `REVIEW_JEV_URL`. Readers on another computer are set with `REVIEW_TELEOCR_URL`, `REVIEW_MINERU_VL_URL` and
 `REVIEW_CHANDRA_URL`; the Paddle service with `REVIEW_PADDLE_URL`
 ([108-paddle-service-contract.md](108-paddle-service-contract.md)). Chandra's weights have a licence with use
 restrictions; read it before a public deployment.

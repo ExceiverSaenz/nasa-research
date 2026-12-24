@@ -152,6 +152,13 @@ def _entry(page, b):
     return {'block': b.block, 'doubt': doubt, 'codes': codes, 'reason': reason, 'source': source, 'trace': trace}
 
 
+def not_checked(block):
+    """The entry of a block whose page broke the check: marked, as any block that could not be decided."""
+    trace = {'page': block.page, 'block': block.number, 'type': block.label, 'doubt': True, 'rules': ['NC'], 'source': 'none',
+             'readings': [], 'failed': [], 'needed': [], 'jev': [], 'stopped': 'the check of this page failed'}
+    return {'block': block, 'doubt': True, 'codes': ['NC'], 'reason': 'not checked: the check of this page failed', 'source': 'none', 'trace': trace}
+
+
 WORDS = {'LET': 'letters differ', 'CIF': 'figures differ', 'ACE': 'accent differs'}
 SOURCES = {'pdf': 'the PDF text', MINERU: "MinerU's reading", SPOTTING: 'the spotting reading'}
 

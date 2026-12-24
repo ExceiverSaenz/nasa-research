@@ -442,6 +442,13 @@ Gaps: the tablet layout's field notes are covered by the desktop e2e only.
 | AC-D08 one parser per run | `test_a_paddle_run_takes_no_other_parser`, `test_a_mineru_run_takes_no_paddle` | Covered |
 | AC-D09 files of a paper | `test_a_paddle_run` | Covered |
 | BR-D06 report shown | `test_the_table_check_of_a_paper`; `tableCheckText` in `parsing.test.js` | Covered |
+| AC-D11 the frozen decisions | `test_every_block_is_decided_as_frozen` (4,856 blocks, as flags); `detector/validar_s10.py`, outside the repository (needs the papers and the saved readings) | Covered; the PDFs, outside CI |
+| AC-D12 marked blocks | `test_a_block_with_other_letters_or_figures_is_marked_and_nothing_is_changed`, `test_a_scan_is_compared_with_the_other_readings`, `test_a_minus_sign_that_paddle_lost_is_seen_on_the_page`, `test_a_paper_with_its_readings` | Covered |
+| AC-D14 asking only what matters | `test_a_decision_taken_early_is_the_one_of_all_the_readings`, `test_asking_everything_decides_the_same`, `test_a_reading_is_asked_only_when_it_can_change_the_decision` | Covered |
+| AC-D15 services that fail | `test_readers.py`; `test_with_every_service_down_the_paper_ends_and_what_needed_them_stays_marked`, `test_a_failure_never_accepts_a_block_in_doubt` | Covered |
+| AC-D16 spotting or the check fails | `test_a_paper_with_every_service_down_and_no_spotting`, `test_a_partial_spotting_page_is_read_again_without_its_pictures`, `test_an_error_inside_the_check_marks_only_its_page` | Covered |
+| AC-D17 runs made before | `test_both_forms_of_the_file_are_read_and_no_other`, `test_a_run_made_with_the_earlier_text_check_takes_no_paper_of_this_one` | Covered |
+| Nothing of the experiments is read | `test_the_detector_opens_only_its_model_and_names_no_label_or_paper` | Covered |
 | The containers with real models on a GPU | none: not built or run yet | Not covered |
 
 ## From the PDF to the CSV with Flash (BR-R10)

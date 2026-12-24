@@ -1581,3 +1581,34 @@ fewer corrections, never a guessed value. `tables.json` keeps what was changed a
   marked: no correction of text met the rule of changing no correct text (measured 2026-12-22). The model reads each
   marked block again to give the probability of its least sure word, which only orders what to check first; the
   confidence of a second reader and nine other methods from the literature did not improve the check (2026-12-20).
+
+## ADR-050 · The text check is the frozen S10 detector, and asks for other readings only when they can matter
+
+**Status** · Accepted (the user chose it)
+**Date** · 2026-12-24
+**Reference** · 107-paddle-specification.md (BR-D11, BR-D13, BR-D14), 108-paddle-service-contract.md,
+110-s10-integration-report.md; changes the text check of ADR-049
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| S10 in place of the earlier check (chosen) | Fewer than half the correct units marked in Tensile, and no severe error missed there | Three more services, about 20 GB of GPU |
+| Both checks, chosen by the user | They can be compared in one app | Two flows to maintain; the comparison is made with two branches instead |
+| The experiment's scripts, called as they are | Nothing to rewrite | They read labels, fixed paths and all the readings beforehand |
+| MinerU's blocks from `middle.json` | No new operation | Only 1,346 of the 2,150 blocks that S10 used are there with the same text |
+
+### Decision and rationale
+
+The rules, the model and its order are those frozen after the second round; the model's file is a copy, and its sha256 is
+checked when it is loaded. The code was written again in small modules without paths or labels, and its decisions were
+compared one by one with the frozen ones. A block is decided by trying every answer that the missing readings could
+give: when all lead to the same decision, nothing more is asked. The same rule covers failures: a reading that will not
+come is unknown for ever, so a block that depends on it stays marked.
+
+### Consequences
+
+- `text.json` is `paddle-text/2`, the service's version ends in `+s10`, and a run made before takes no new papers (BR-P08).
+- Without the three services the paper still ends, with more blocks marked (110).
+- Nothing changes for tables, formulas or Extraction; the marks are not given to the extraction model.
+- Changing a threshold or a rule means measuring again: `test_engine.py` and `validar_s10.py` fail otherwise.

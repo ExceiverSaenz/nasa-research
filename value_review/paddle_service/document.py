@@ -177,14 +177,18 @@ def check_text(pages, spotting, pdf, readers=None, reread=None):
 
     def lines_of(pg):
         if pg not in lines:
-            lines[pg] = pdf_text.page_lines(pdf[pg - 1])
+            try:
+                lines[pg] = pdf_text.page_lines(pdf[pg - 1])
+            except Exception:   # compared with the other readings, as a scan
+                log.exception('The PDF text of page %s could not be read', pg)
+                lines[pg] = []
         return lines[pg]
     blocks, images = facts.blocks_of(rows, lines_of), Pages(pdf)
     expected = text_readers.letters_by_page(rows)
     asked = readers(images, expected) if readers else text_readers.Readers(b'', images, expected, {})
     read = {pg: _spotting_page(pg, spots.get(pg), expected.get(pg, 0), rows, reread) for pg in sorted({b.page for b in blocks})}
     found = {}
-    for r in detect.check(blocks, read, asked, images):
+    for r in _checked(blocks, read, asked, images):
         b = r['block']
         found[b.page, b.number] = r['doubt'], r['source'], r['codes'], r['reason'], r['trace']
     for r in formulas.check_formulas([(r['page'], r['block'], r['label'], r['text'], r['bbox']) for r in rows], lines_of, lambda pg: spots.get(pg, [])):
@@ -204,6 +208,24 @@ def check_text(pages, spotting, pdf, readers=None, reread=None):
     return ({'schema': 'paddle-text/2', 'checked': len(traces), 'blocks': marked},
             {'schema': 'paddle-text-trace/1', 'detector': 'S10', 'model_sha256': engine.MODEL_SHA256,
              'order': ['spotting', *engine.ORDER], 'blocks': traces})
+
+
+def _checked(blocks, read, asked, images):
+    """detect.check on all the pages together; when it breaks, page by page, and the blocks of a page that breaks again stay
+    marked (BR-D13): an error in the check never loses the paper nor accepts a block."""
+    try:
+        return detect.check(blocks, read, asked, images)
+    except Exception:
+        log.exception('The text check failed; it goes on page by page')
+    out = []
+    for pg in sorted({b.page for b in blocks}):
+        here = [b for b in blocks if b.page == pg]
+        try:
+            out += detect.check(here, read, asked, images)
+        except Exception as error:
+            log.warning('Page %s could not be checked (%s)', pg, type(error).__name__)
+            out += [detect.not_checked(b) for b in here]
+    return out
 
 
 def _spotting_page(pg, first, expected, rows, reread):

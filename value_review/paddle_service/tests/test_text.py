@@ -8,6 +8,7 @@ import math
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import fitz
 
@@ -160,6 +161,22 @@ class TextCheck(unittest.TestCase):
         got, trace = document.check_text(blocks, spotting(('The', 88, 104)), scan((text[:80], 100)), Given(), fails)
         self.assertIn('spotting', trace['blocks'][0]['failed'])
         self.assertEqual(len(got['blocks']), 1)
+
+    def test_an_error_inside_the_check_marks_only_its_page(self):
+        blocks = pages(block('text', SAME, 85, 105)) + pages(block('text', SAME, 85, 105))
+        blocks[1]['page_index'] = 1
+        doc = pdf((SAME, 100))
+        doc.insert_pdf(pdf((SAME, 100)))
+        real = document.detect.check
+
+        def breaks(some, *rest):
+            if any(b.page == 2 for b in some):
+                raise ValueError('a page nobody expected')
+            return real(some, *rest)
+        with mock.patch.object(document.detect, 'check', side_effect=breaks), self.assertLogs(document.log):
+            got, trace = document.check_text(blocks, spotting((SAME, 88, 104)), doc, Given())
+        self.assertEqual([(b['page'], b['codes'], b['text']) for b in got['blocks']], [(2, ['NC'], SAME)])
+        self.assertEqual([t['doubt'] for t in trace['blocks']], [False, True])
 
     def test_an_empty_continuation_box_is_left_out_and_formulas_keep_their_rule(self):
         first, second = block('text', SAME, 85, 105) | {'group_id': 4}, block('text', '', 185, 205) | {'group_id': 4}
