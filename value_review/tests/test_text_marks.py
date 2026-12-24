@@ -38,6 +38,12 @@ class Marks(unittest.TestCase):
         (self.results / 'run.json').write_text(json.dumps({'set': 'tensile', 'input': 'pdf'}), encoding='utf-8')
         self.assertEqual(text_marks.marked_blocks(self.root, self.results, '2'), [])   # the extraction read the PDF
 
+    def test_both_forms_of_the_file_are_read_and_no_other(self):   # AC-D17
+        path = self.root / 'parsed' / 'tensile' / 'paddle today' / '2' / 'text.json'
+        for schema, found in (('paddle-text/1', 2), ('paddle-text/2', 2), ('paddle-text/3', 0)):
+            path.write_text(json.dumps({'schema': schema, 'checked': 9, 'blocks': BLOCKS}), encoding='utf-8')
+            self.assertEqual(len(text_marks.marked_blocks(self.root, self.results, '2')), found)
+
     def test_a_value_matches_a_block_by_page_box_and_text(self):
         blocks = text_marks.marked_blocks(self.root, self.results, '2')
         original = {'observations': [

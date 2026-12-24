@@ -6,6 +6,8 @@ paddleocr[doc-parser]==3.8.0
 paddlex==3.8.0
 pypdfium2==5.15.2
 pymupdf==1.27.2.3     # AGPL: the PDF's characters with size and baseline, for the table check (accepted, ADR-049)
+numpy==2.3.5            # the text check: page images and their components
+opencv-contrib-python==4.10.0.84
 httpx
 fastapi
 uvicorn

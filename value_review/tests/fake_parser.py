@@ -37,14 +37,15 @@ def parsed(pdf, name='mineru', version='4.0.12'):
 
 
 PADDLE_TABLES = json.dumps({'schema': 'paddle-tables/1', 'readers': {'teleocr': None, 'mineru': None, 'chandra': None}, 'tables': []})
-PADDLE_TEXT = json.dumps({'schema': 'paddle-text/1', 'checked': 0, 'blocks': []})
+PADDLE_TEXT = json.dumps({'schema': 'paddle-text/2', 'checked': 0, 'blocks': []})
+PADDLE_TRACE = json.dumps({'schema': 'paddle-text-trace/1', 'detector': 'S10', 'blocks': []})
 
 
 class FakeParser:
     def __init__(self, name='mineru'):
         self.name, self.fail, self.zip_for, self.received = name, {}, {}, []
         paddle = name == 'paddleocr-vl'
-        self.version = '1.8+paddleocr-3.8.0' if paddle else '4.0.12'
+        self.version = '1.8+paddleocr-3.8.0+s10' if paddle else '4.0.12'
         self.tiers = ['vl-1.8'] if paddle else ['flash', 'basic', 'standard', 'advanced']   # what it can run now
         self.asked = []   # the tier of each PDF
         self.hold = threading.Event()
@@ -79,6 +80,7 @@ class FakeParser:
                     if fake.name == 'paddleocr-vl':
                         files['tables.json'] = PADDLE_TABLES
                         files['text.json'] = PADDLE_TEXT
+                        files['text_trace.json'] = PADDLE_TRACE
                     self.answer(200, fake.zip_for.get(sha) or packed(files), 'application/zip')
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)

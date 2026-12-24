@@ -35,7 +35,7 @@ PADDLE_TIERS = ('vl-1.8',)   # PaddleOCR-VL 1.8 with the table check (107)
 # Each parser: its service's variable, its name in words, the `parser` its service and run.json give, its tiers.
 PARSERS = {'mineru': dict(env='VALUE_REVIEW_PARSER_URL', label='MinerU', name='mineru', tiers=TIERS),
            'paddle': dict(env='VALUE_REVIEW_PADDLE_URL', label='PaddleOCR-VL', name='paddleocr-vl', tiers=PADDLE_TIERS)}
-FILES = ('markdown.md', 'middle.json', 'tables.json', 'text.json')   # tables.json, text.json: only from Paddle
+FILES = ('markdown.md', 'middle.json', 'tables.json', 'text.json', 'text_trace.json')   # the last three: only from Paddle
 
 
 class ParseError(Exception):

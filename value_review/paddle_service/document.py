@@ -13,7 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .tables import check, rules, triage
 from .tables.text import norm
-from .textcheck import check as text_check, pdf as pdf_text
+from .textcheck import check as formulas, detect, engine, facts, pdf as pdf_text, readers as text_readers
+from .textcheck.page_image import Pages
 
 TYPES = {'doc_title': 'title', 'paragraph_title': 'title', 'text': 'text', 'abstract': 'text', 'content': 'text',
          'reference': 'text', 'reference_content': 'text', 'algorithm': 'text', 'vertical_text': 'text',
@@ -160,22 +161,64 @@ def score_blocks(report, ask):
     return report
 
 
-def check_text(pages, spotting, pdf):
-    """Runs the text check of BR-D11 on every block that is not a table or a picture. `pdf` is the PyMuPDF document.
-    Gives the content of text.json: only the marked blocks, with Paddle's text, so Review can tell which values come
-    from them. `confidence` is filled in later by the server (score_blocks), or stays null."""
+def check_text(pages, spotting, pdf, readers=None, reread=None):
+    """Runs the text check of BR-D11 on every block that is not a table or a picture: S10 on running text (``textcheck``),
+    and the letters and figures of formulas. `pdf` is the PyMuPDF document. `readers(images, expected)` gives the readings
+    asked for (textcheck.readers.Readers); `reread(page, boxes)` repeats the spotting pass of a page with the pictures in
+    these boxes painted white, and gives its lines; its reading is used here only. Nothing is corrected and nobody is
+    asked: what could not be checked stays marked.
+
+    Gives the content of text.json (only the marked blocks, with Paddle's text, so Review can tell which values come from
+    them; `confidence` is filled in later by the server) and of text_trace.json (every block, and how it was decided)."""
     spots = spot_lines(spotting)
-    blocks = [(pg, j, b['block_label'], b.get('block_content') or '', bb) for _, j, pg, b, bb in _blocks(pages)]
-    found = text_check.check_blocks(blocks, lambda pg: pdf_text.page_lines(pdf[pg - 1]), lambda pg: spots.get(pg, []))
-    by = {(pg, j): (lab, t, bb) for pg, j, lab, t, bb in blocks}
-    marked = []
-    for r in found:
-        if not r['codes']:
+    rows = [dict(page=pg, block=j, label=b['block_label'], text=b.get('block_content') or '', bbox=bb, group=b.get('group_id'))
+            for _, j, pg, b, bb in _blocks(pages)]
+    lines = {}
+
+    def lines_of(pg):
+        if pg not in lines:
+            lines[pg] = pdf_text.page_lines(pdf[pg - 1])
+        return lines[pg]
+    blocks, images = facts.blocks_of(rows, lines_of), Pages(pdf)
+    expected = text_readers.letters_by_page(rows)
+    asked = readers(images, expected) if readers else text_readers.Readers(b'', images, expected, {})
+    read = {pg: _spotting_page(pg, spots.get(pg), expected.get(pg, 0), rows, reread) for pg in sorted({b.page for b in blocks})}
+    found = {}
+    for r in detect.check(blocks, read, asked, images):
+        b = r['block']
+        found[b.page, b.number] = r['doubt'], r['source'], r['codes'], r['reason'], r['trace']
+    for r in formulas.check_formulas([(r['page'], r['block'], r['label'], r['text'], r['bbox']) for r in rows], lines_of, lambda pg: spots.get(pg, [])):
+        source, doubt = SOURCES[r['source']], bool(r['codes'])
+        trace = {'page': r['page'], 'block': r['block'], 'type': 'display_formula', 'doubt': doubt, 'rules': r['codes'], 'source': source,
+                 'readings': [], 'failed': [], 'needed': [], 'jev': [], 'stopped': 'formula: compared with one source'}
+        found[r['page'], r['block']] = doubt, source, r['codes'], reason_words(r['reason'], r['source']), trace
+    marked, traces = [], []
+    for r in rows:
+        if (r['page'], r['block']) not in found:
             continue
-        lab, t, bb = by[(r['page'], r['block'])]
-        marked.append(dict(page=r['page'], block=r['block'], bbox=bb, type=lab, source=SOURCES[r['source']],
-                           codes=r['codes'], reason=reason_words(r['reason'], r['source']), text=t, confidence=None))
-    return {'schema': 'paddle-text/1', 'checked': len(found), 'blocks': marked}
+        doubt, source, codes, reason, trace = found[r['page'], r['block']]
+        traces.append(trace)
+        if doubt:
+            marked.append(dict(page=r['page'], block=r['block'], bbox=r['bbox'], type=r['label'], source=source, codes=codes,
+                               reason=reason, text=r['text'], confidence=None))
+    return ({'schema': 'paddle-text/2', 'checked': len(traces), 'blocks': marked},
+            {'schema': 'paddle-text-trace/1', 'detector': 'S10', 'model_sha256': engine.MODEL_SHA256,
+             'order': ['spotting', *engine.ORDER], 'blocks': traces})
+
+
+def _spotting_page(pg, first, expected, rows, reread):
+    """The spotting lines of a page for the text check. A page that is missing or partial is read once more, and the longer
+    reading is kept; None when it is still partial (BR-D13)."""
+    if first is not None and not text_readers.short(expected, first):
+        return first
+    again = None
+    if reread:
+        try:
+            again = reread(pg, [r['bbox'] for r in rows if r['page'] == pg and r['label'] in ('image', 'chart')])
+        except Exception as error:   # the paper goes on with what there is
+            log.warning('Page %s could not be read again (%s)', pg, type(error).__name__)
+    best = max((x for x in (first, again) if x is not None), key=text_readers.read, default=None)
+    return None if best is None or text_readers.short(expected, best) else best
 
 
 def middle_json(pages, corrected, name, version):

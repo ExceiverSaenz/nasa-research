@@ -6,6 +6,7 @@ marked and how sure Paddle was of its reading. A value comes from a marked block
 block's page, its box (if it has one) is inside the block, and the block's text holds the value. Only files are read.
 """
 from . import table_marks
+from .parsing import TEXT_SCHEMAS
 from .table_marks import NUMBER, _inside, _object, _plain
 
 CODE = 'text:block_unchecked'
@@ -16,7 +17,7 @@ def marked_blocks(workspace, results_dir, paper):
     not read a Paddle run, or the run or its file is not there."""
     here = table_marks.paper_folder(workspace, results_dir, paper)
     data = _object(here / 'text.json') if here is not None else {}
-    if data.get('schema') != 'paddle-text/1' or not isinstance(data.get('blocks'), list):
+    if data.get('schema') not in TEXT_SCHEMAS or not isinstance(data.get('blocks'), list):
         return []
     out = []
     for b in data['blocks']:

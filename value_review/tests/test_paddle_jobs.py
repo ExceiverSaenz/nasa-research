@@ -71,9 +71,9 @@ class PaddleRuns(Base):
         self.assertEqual((self.paddle.asked, self.mineru.asked), (['vl-1.8'], []))
         folder = self.root / 'parsed' / 'tensile' / 'paddle today'
         run = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
-        self.assertEqual((run['parser'], run['variant'], run['version']), ('paddleocr-vl', 'vl-1.8', '1.8+paddleocr-3.8.0'))
+        self.assertEqual((run['parser'], run['variant'], run['version']), ('paddleocr-vl', 'vl-1.8', '1.8+paddleocr-3.8.0+s10'))
         manifest = json.loads((folder / '2' / 'manifest.json').read_text(encoding='utf-8'))
-        self.assertEqual(sorted(manifest['files']), ['images/page_0_image_1.jpg', 'lines.json', 'markdown.md', 'middle.json', 'tables.json', 'text.json'])
+        self.assertEqual(sorted(manifest['files']), ['images/page_0_image_1.jpg', 'lines.json', 'markdown.md', 'middle.json', 'tables.json', 'text.json', 'text_trace.json'])
         self.assertEqual(json.loads((folder / '2' / 'tables.json').read_text(encoding='utf-8'))['schema'], 'paddle-tables/1')
         detail = self.ws.get('/api/v1/parsing/tensile/paddle today/papers/2').json()
         self.assertEqual(detail['table_check'], {'tables': 0, 'readers': [], 'corrected': 0, 'checked': 0, 'removed_rows': 0,
@@ -90,6 +90,13 @@ class PaddleRuns(Base):
         self.assertEqual(self.start(409, parser='mineru', papers=['3']), 'other_version')
         self.assertFalse((self.root / 'parsed' / 'tensile' / 'paddle today' / '3').exists())
 
+    def test_a_run_made_with_the_earlier_text_check_takes_no_paper_of_this_one(self):   # AC-D17, BR-P08
+        self.paddle.version = '1.8+paddleocr-3.8.0'
+        self.start(parser='paddle', papers=['2'])
+        self.finish()
+        self.paddle.version = '1.8+paddleocr-3.8.0+s10'
+        self.assertEqual(self.start(409, papers=['3']), 'other_version')
+
     def test_a_mineru_run_takes_no_paddle(self):
         self.start(parser='mineru', tier='flash', papers=['2'])
         self.finish()
@@ -103,7 +110,7 @@ class PaddleRuns(Base):
                       {'row': 2, 'col': 2, 'paddle': '61O', 'final': '61O', 'state': 'marked', 'by': None, 'reason': 'figure not in the PDF text: 61'},
                       {'row': 3, 'col': 1, 'paddle': 'x', 'final': 'x', 'state': 'checked', 'by': 'unanimity', 'reason': ''}]}]}
         pdf = (self.root / 'papers' / 'tensile' / '2.pdf').read_bytes()
-        files = parsed(pdf, 'paddleocr-vl', '1.8+paddleocr-3.8.0')
+        files = parsed(pdf, 'paddleocr-vl', '1.8+paddleocr-3.8.0+s10')
         files['tables.json'] = json.dumps(report)
         self.paddle.zip_for[hashlib.sha256(pdf).hexdigest()] = packed(files)
         self.start(parser='paddle', papers=['2'])
@@ -113,12 +120,12 @@ class PaddleRuns(Base):
                                  'marked_cells': [{'page': 3, 'row': 2, 'col': 2, 'text': '61O', 'reason': 'figure not in the PDF text: 61'}]})
 
     def test_the_text_check_of_a_paper(self):   # BR-D11: the marked blocks, least sure first
-        report = {'schema': 'paddle-text/1', 'checked': 40, 'blocks': [
+        report = {'schema': 'paddle-text/2', 'checked': 40, 'blocks': [
             {'page': 1, 'block': 2, 'bbox': [0, 0, 1, .1], 'type': 'text', 'source': 'pdf', 'codes': ['LET'], 'reason': 'letters differ', 'text': 'a', 'confidence': .91},
             {'page': 2, 'block': 0, 'bbox': [0, 0, 1, .1], 'type': 'header', 'source': 'none', 'codes': ['SF'], 'reason': 'no second source for this block', 'text': 'b', 'confidence': None},
             {'page': 3, 'block': 4, 'bbox': [0, 0, 1, .1], 'type': 'text', 'source': 'pdf', 'codes': ['CIF'], 'reason': 'figures differ', 'text': 'c', 'confidence': .12}]}
         pdf = (self.root / 'papers' / 'tensile' / '2.pdf').read_bytes()
-        files = parsed(pdf, 'paddleocr-vl', '1.8+paddleocr-3.8.0')
+        files = parsed(pdf, 'paddleocr-vl', '1.8+paddleocr-3.8.0+s10')
         files['text.json'] = json.dumps(report)
         self.paddle.zip_for[hashlib.sha256(pdf).hexdigest()] = packed(files)
         self.start(parser='paddle', papers=['2'])

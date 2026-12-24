@@ -24,6 +24,7 @@ PICTURES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.
 FIGURES = ('image', 'chart')
 FURNITURE = ('header', 'footer', 'page_number', 'page_footnote', 'aside_text')   # not in the text, or not in its order
 MARK_WINDOW = 20_000   # letters and digits ahead in which a block is looked for, so one wrong match cannot skip pages
+TEXT_SCHEMAS = ('paddle-text/1', 'paddle-text/2')   # text.json; 2: the check with several readings (107, BR-D11)
 NOT_READY = {
     'missing': 'This paper is not in the parsing run.',
     'incomplete': 'The parsing run has no text for this paper.',
@@ -331,7 +332,7 @@ def text_check(folder):
     """What Paddle's text check found on a paper (``text.json``, 108), or None when the paper has none: how many blocks it
     compared, by what, and the marked blocks, least sure first (BR-D11)."""
     data = _object(folder / 'text.json')
-    blocks = data.get('blocks') if data.get('schema') == 'paddle-text/1' else None
+    blocks = data.get('blocks') if data.get('schema') in TEXT_SCHEMAS else None
     if not isinstance(blocks, list):
         return None
     blocks = [b for b in blocks if isinstance(b, dict)]

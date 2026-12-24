@@ -2,8 +2,11 @@
 
     GET  /health               who it is, whether it runs on a GPU, and the tiers it can run now
     POST /parse?tier=advanced  the body is a PDF; the answer is a zip with markdown.md, middle.json and images/
+    POST /blocks?pages=1,4     the body is a PDF; the answer is the text blocks of those pages, read with Advanced, for
+                               the text check of the Paddle service (107, BR-D11)
 
-The tiers standard and advanced also need the language model, a llama.cpp server at MINERU_MODEL_VLM_SERVER_URL (ADR-044).
+The tiers standard and advanced also need the language model, a llama.cpp server at MINERU_MODEL_VLM_SERVER_URL (ADR-044),
+or the vLLM engine inside this program (MINERU_MODEL_VLM_ENGINE=vllm; text_readers/Dockerfile).
 
 It is the only program that imports MinerU. The review service talks to it over HTTP, so it can run beside the app or on
 a server with a GPU. It has no password: publish it on a private network only.
@@ -13,6 +16,7 @@ import io
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import time
@@ -30,6 +34,7 @@ from mineru.parser.writer import DataWriter
 MAX_PDF_BYTES = 100 * 1024 * 1024
 SMALL = ('flash', 'basic')           # the small models in this image are enough
 WITH_MODEL = ('standard', 'advanced')   # these also ask the language model
+ENGINE_INSIDE = os.environ.get('MINERU_MODEL_VLM_ENGINE') == 'vllm'   # the language model runs in this program
 MODEL_URL = os.environ.get('MINERU_MODEL_VLM_SERVER_URL', '').rstrip('/')
 NAMES = {'markdown.md': 'markdown.md', 'middle_json.json': 'middle.json'}
 
@@ -71,7 +76,7 @@ def watch_model():
 
 def tiers():
     """The tiers that can run now."""
-    return [*SMALL, *(WITH_MODEL if model_ready.is_set() else ())]
+    return [*SMALL, *(WITH_MODEL if ENGINE_INSIDE or model_ready.is_set() else ())]
 
 
 def parse(pdf, tier):
@@ -82,6 +87,45 @@ def parse(pdf, tier):
         MinerUParser(tier=tier, parse_mode='auto', image_analysis=True).parse(path).save(out)
         json.loads(out.files['middle.json'])
         return out.packed()
+
+
+class ModelOutput(DataWriter):
+    """Keeps only MinerU's own blocks: middle.json joins and splits them, and the text check was measured on these."""
+    def __init__(self):
+        self.data = None
+
+    def write(self, path, data):
+        if path == 'model_output.json':
+            self.data = json.loads(data)
+
+    write_string = write
+
+
+def plain(content):
+    """The text of a block's content, with its formulas between \\( and \\)."""
+    if content is None or isinstance(content, str):
+        return content or ''
+    if isinstance(content, dict):
+        return plain(content.get('content'))
+    return ''.join(f'\\({plain(c)}\\)' if isinstance(c, dict) and 'equation' in str(c.get('type')) else plain(c) for c in content)
+
+
+def text_blocks(pdf, numbers):
+    """{page: [{type, bbox, text}]}. Text or image reading is decided on the whole PDF, not on these pages."""
+    from docvortex.document.pdf import PDFDocument
+    with PDFDocument(pdf) as document:
+        mode, count = document.classify(), document.page_count
+    numbers = sorted({n for n in numbers if 1 <= n <= count})
+    if not numbers:
+        return {}
+    with one_at_a_time, tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / 'paper.pdf'
+        path.write_bytes(pdf)
+        out = ModelOutput()
+        MinerUParser(tier='advanced', parse_mode=mode, image_analysis=False).parse(path, page_range=','.join(map(str, numbers))).save(out)
+    index = out.data.get('page_index_map') or list(range(len(out.data['pages'])))
+    return {n + 1: [{'type': b['type'], 'bbox': b['bbox'], 'text': '' if b['type'] in ('image', 'chart') else plain(b.get('content'))}
+                    for b in page if b.get('bbox')] for n, page in zip(index, out.data['pages'], strict=True)}
 
 
 if MODEL_URL:
@@ -116,3 +160,22 @@ async def post_parse(request: Request, tier: str):
         memory = 'out of memory' in str(error).lower()
         message = 'The GPU ran out of memory.' if memory else f'MinerU failed ({type(error).__name__}).'
         return JSONResponse({'message': message}, 500)
+
+
+@app.post('/blocks')
+async def post_blocks(request: Request, pages: str):
+    if not re.fullmatch(r'\d{1,5}(,\d{1,5}){0,199}', pages):
+        return JSONResponse({'message': 'pages is a list of page numbers, like 1,4,5.'}, 400)
+    if int(request.headers.get('content-length') or 0) > MAX_PDF_BYTES:
+        return JSONResponse({'message': 'The PDF is too large.'}, 413)
+    pdf = await request.body()
+    if not pdf.startswith(b'%PDF-'):
+        return JSONResponse({'message': 'This is not a PDF.'}, 400)
+    if 'advanced' not in tiers():
+        return JSONResponse({'message': 'The language model that Advanced needs is not answering.'}, 503)
+    try:
+        got = await run_in_threadpool(text_blocks, pdf, [int(n) for n in pages.split(',')])
+        return JSONResponse({'version': importlib.metadata.version('mineru'), 'pages': got})
+    except Exception as error:
+        log.exception('The blocks of a PDF could not be read')
+        return JSONResponse({'message': f'MinerU failed ({type(error).__name__}).'}, 500)

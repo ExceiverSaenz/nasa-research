@@ -1,11 +1,11 @@
-"""The check of running text, titles, captions and formulas of BR-D11 (107), one block at a time: Paddle's text is
-compared with the PDF's own characters where the page has a visible text layer (source A), else with Paddle's spotting
-reading of the same region (source B); a block with neither has no second source (C). A block with a difference in
-figures (CIF), letters (LET), accents (ACE), sub- or superscript position (POS) or structure (EST), or with no source
-(SF), is marked. Nothing is corrected: correcting from the PDF changed correct text (measured on 2026-12-22).
+"""The normalizations of the text check (107, BR-D11), the PDF text of a block, and the check of formulas.
 
-Ported unchanged from the measured run (detector/detector.py with config_final.json); the functions keep their measured
-names. `cfg` is always SETTINGS. A change here must be measured again on the 23 papers.
+Running text is decided by ``detect``; the modules it uses take from here how a text is normalized, which letters look
+alike and what the PDF has in a box. Formulas keep their own rule (``check_formulas``), because S10 was not measured on
+them: their letters and figures are compared without order with the PDF's characters, else with the spotting reading.
+
+Ported from the measured run (detector/detector.py with config_final.json); the functions keep their measured names.
+A change here must be measured again; see 110-s10-integration-report.md.
 """
 
 import collections
@@ -340,25 +340,6 @@ TOK = re.compile(
 )
 
 
-def symtoks(t):
-    return [
-        m
-        for m in TOK.findall(t)
-        if re.search(r"[^\W\d_]", skel(m))
-        and not re.fullmatch(r"\d*[eE]-?\d+", skel(m))
-    ]
-
-
-def marks(t):
-    return re.findall(r"[_^]\{[^{}]*\}", t)
-
-
-def nums(t, cfg):
-    return re.findall(
-        r"\d+(?:[.,]\d+)*" + (r"(?:[eE]-?\d+)?" if cfg["N_SCI"] else ""), skel(t)
-    )
-
-
 class Pagina:
     def __init__(self, cache, page, cfg, spot):
         self.lines = cache.get(str(page), [])
@@ -418,118 +399,38 @@ class Pagina:
         return "C", "", []
 
 
-# ---------------------------------------------------------------- checks on running text and formulas
+# ---------------------------------------------------------------- formulas
 
 
-def comparar_texto(P, S, kind, cfg, formula=False):
-    """P: Paddle text, S: source text, both normalized. Returns (codes, details, proposal)."""
-    codes, why, fix = set(), [], ""
-    if formula:  # order-free: the PDF does not keep a formula's layout
-        ca = collections.Counter(c for c in letters(P, cfg) if c.isalnum())
-        cb = collections.Counter(c for c in letters(S, cfg) if c.isalnum())
-        extra = list((ca - cb).elements())
-        nw = letters(S, cfg).count(WILD) if cfg["N_FUENTE"] else 0
-        for c in extra[: max(0, len(extra) - nw)] + list((cb - ca).elements()):
-            code = "CIF" if c.isdigit() else "LET"
-            if cfg[code]:
-                codes.add(code)
-                why.append(f"{code}: {c}")
-    else:
-        a, sa = letters_states(P, cfg)
-        b, sb_ = letters_states(S, cfg)
-        allops = opcodes(a, b, cfg)
-        ops = [o for o in allops if o[0] != "equal"]
-        if (
-            cfg["N_BORDE"] and ops
-        ):  # source text beyond the box edges, not missing in Paddle
-            ops = [
-                o
-                for o in ops
-                if not (o[0] == "insert" and (o[1] == 0 or o[1] == len(a)))
-            ]
-        for tag, i1, i2, j1, j2 in ops:
-            pa, sb = a[i1:i2], b[j1:j2]
-            near = (b[j1 - 1 : j1] == WILD) + (b[j2 : j2 + 1] == WILD)
-            if wild_ok(pa, sb, cfg, near):
-                continue
-            if (
-                cfg["N_MAYUS"]
-                and tag == "replace"
-                and pa.lower() == sb.lower()
-                and len(pa) >= 3
-            ):
-                continue
-            if (
-                tag == "replace"
-                and len(pa) == len(sb)
-                and all(base(x) == base(y) for x, y in zip(pa, sb, strict=False))
-            ):
-                code = "ACE"
-                if kind == "B" and not cfg["ACE_B"]:
-                    continue
-            elif re.search(r"\d", pa + sb):
-                code = "CIF"
-            else:
-                code = "LET"
-            if cfg[code]:
-                codes.add(code)
-                why.append(f"{code}: «{pa}» / «{sb}»")
-    if kind == "A" and not formula and (cfg["POS"] or cfg["POS_INV"]):
-        for tag, i1, i2, j1, _j2 in allops:
-            if tag != "equal":
-                continue
-            for k in range(i2 - i1):
-                c, ps, ss = a[i1 + k], sa[i1 + k], sb_[j1 + k]
-                if ps == ss or not c.isalnum():
-                    continue
-                ctx = a[max(0, i1 + k - 6) : i1 + k + 4]
-                if ps == "n" and cfg["POS"]:
-                    codes.add("POS")
-                    why.append(
-                        f"POS: {c} {'sub' if ss == 'b' else 'sup'}índice en el PDF ({ctx})"
-                    )
-                    if c.isascii():
-                        fix = fix or f"{ctx}: {c}→{'_' if ss == 'b' else '^'}{{{c}}}"
-                elif ss == "n" and cfg["POS_INV"]:
-                    codes.add("POS")
-                    why.append(f"POS inverso: {c} ({ctx})")
-                elif ps != "n" and ss != "n" and cfg["POS"]:
-                    codes.add("POS")
-                    why.append(f"POS: {c} sub/sup cambiado ({ctx})")
-    if cfg["COH"]:
-        seen = collections.defaultdict(set)
-        for t in symtoks(P):
-            seen[letters(t, cfg)].add(bool(marks(t)))
-        bad = [k for k, v in seen.items() if len(v) == 2 and len(k) > 1]
-        if bad:
-            codes.add("COH")
-            why.append("COH: " + ", ".join(bad[:3]))
-    return codes, why, fix
-
-
-# ---------------------------------------------------------------- tables (port of triaje_200/triaje.py)
+def compare_formula(P, S, cfg):
+    """(codes, details) of a formula and its source, both normalized: letters and figures without order, because the PDF
+    does not keep a formula's layout."""
+    codes, why = set(), []
+    ca = collections.Counter(c for c in letters(P, cfg) if c.isalnum())
+    cb = collections.Counter(c for c in letters(S, cfg) if c.isalnum())
+    extra = list((ca - cb).elements())
+    unknown = letters(S, cfg).count(WILD)
+    for c in extra[: max(0, len(extra) - unknown)] + list((cb - ca).elements()):
+        code = "CIF" if c.isdigit() else "LET"
+        codes.add(code)
+        why.append(f"{code}: {c}")
+    return codes, why
 
 
 SKIP = {"image", "chart", "header_image", "footer_image"}  # not recognized text
 REASONS = {"SF": "no second source for this block"}
 
 
-def check_blocks(blocks, lines_of, spot_of, cfg=SETTINGS):
+def check_formulas(blocks, lines_of, spot_of, cfg=SETTINGS):
     """`blocks`: [(page, block, label, text, bbox 0-1)] in reading order; `lines_of(page)`: the PDF lines of the page
-    (pdf.page_lines); `spot_of(page)`: the spotting lines [{text, bbox}]. Gives one entry per block that is not a table
-    or a picture: {page, block, source: A|B|C, codes, reason} (articulo of the measured run)."""
+    (pdf.page_lines); `spot_of(page)`: the spotting lines [{text, bbox}]. Gives one entry per displayed formula:
+    {page, block, source: A|B|C, codes, reason} (articulo of the measured run)."""
     pages, res = {}, []
-    offs = collections.Counter(
-        int(t) - pg
-        for pg, _, lab, t, _ in blocks
-        if lab == "number" and re.fullmatch(r"\d+", (t or "").strip())
-    )
-    offset = offs.most_common(1)[0][0] if offs else None
     texts = collections.defaultdict(list)
     for pg, k, _, t, _ in blocks:
         texts[pg].append((k, norm(t or "", cfg)))
     for pg, k, lab, t, bbox in blocks:
-        if lab in SKIP or lab == "table":
+        if lab != "display_formula":
             continue
         if pg not in pages:
             pages[pg] = Pagina(
@@ -538,36 +439,21 @@ def check_blocks(blocks, lines_of, spot_of, cfg=SETTINGS):
                 cfg,
                 [dict(x, page=pg) for x in spot_of(pg)],
             )
-        pag = pages[pg]
         P = norm(t or "", cfg)
-        kind, S, _ = pag.fuente(bbox)
+        kind, S, _ = pages[pg].fuente(bbox)
         S = norm(S, cfg, fuente=kind == "A")
         codes, why = set(), []
         if kind == "C":
             codes.add("SF")
-            if (
-                cfg["SEQ"]
-                and lab == "number"
-                and re.fullmatch(r"\d+", P)
-                and int(P) - pg == offset
-            ):
-                codes = set()
         elif not P:
-            if cfg["EST"] and len(letters(S, cfg)) >= 5:
+            if len(letters(S, cfg)) >= 5:
                 codes.add("EST")
                 why.append("EST: bloque vacío")
         else:
-            codes, why, _fix = comparar_texto(
-                P, S, kind, cfg, formula=lab == "display_formula"
-            )
-        if cfg["EST"] and P and len(P) >= 30:
+            codes, why = compare_formula(P, S, cfg)
+        if len(P) >= 30:
             for j, other in texts[pg]:
-                if (
-                    j != k
-                    and len(other) >= 30
-                    and (P[:60] in other or other[:60] in P)
-                    and lab not in ("header", "footer", "number")
-                ):
+                if j != k and len(other) >= 30 and (P[:60] in other or other[:60] in P):
                     codes.add("EST")
                     why.append(f"EST: texto repetido en el bloque {j}")
                     break
