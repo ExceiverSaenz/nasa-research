@@ -10,7 +10,7 @@
 - **Toma las mismas decisiones que la versión congelada**, salvo en un bloque de los 4.865 (B1543, sección 3).
 - **Nunca corrige texto.** Conserva el de Paddle y marca lo dudoso.
 - **Tablas y fórmulas dan el mismo resultado que antes.**
-- **Falta la prueba con los modelos reales en GPU.** Todo lo anterior se comprobó con lecturas guardadas. Las imágenes de Docker no se han construido.
+- **Funciona con los modelos reales en GPU,** con PDF digitales y un escaneado (sección 5). Las imágenes de Docker no se han construido.
 
 ## 2. Flujo anterior y flujo integrado
 
@@ -79,14 +79,26 @@ Los artículos reales, con servicios apagados. En todos los casos terminan sin a
 - **Ningún bloque que S10 marca pasa a aceptarse por un fallo.** Se comprueba también en las pruebas automáticas.
 - Se probaron servicios apagados, lentos, con respuestas a medias o sin sentido, *spotting* caído y un error interno del detector.
 
-## 5. Recursos
+## 5. Prueba real en GPU
 
-**No se han medido con esta integración.** Son los de los experimentos, en una RTX A6000 de 48 GB y con *spotting* ya hecho:
+El 24 de diciembre de 2026, en un pod con una RTX A6000 de 48 GB. Los cinco servicios se instalaron con las mismas órdenes que los Dockerfile y los PDF se enviaron por HTTP, como hace la aplicación. Los lectores de tablas no se usaron.
 
-- 1,3 segundos más por página, unos 0,25 $ por 1.000 páginas. Con las consultas de la sección 3, algo más.
-- Al cargar, 27 GB de GPU entre Paddle, MinerU, docTR y Jev. El pico fue de 36 a 38 GB.
-- Los tres lectores de tablas van aparte, con unos 16 GB cada uno.
-- No cabe en el portátil de 6 GB: los servicios se usan por URL.
+| PDF | Páginas | Bloques | Dudosos | Errores conocidos marcados | Decisiones distintas de las lecturas guardadas | Segundos |
+|---|---:|---:|---:|---:|---:|---:|
+| Tensile 2, digital (incluye 60 s de carga de MinerU) | 5 | 65 | 8 | 2 de 2 | 0 | 161 |
+| Tensile 8, digital | 11 | 159 | 19 | 12 de 12 | 1 | 115 |
+| SiC 1, escaneado | 26 | 279 | 14 | 3 de 3 | 1 | 126 |
+| Tensile 8, sin MinerU | 11 | 159 | 154 | – | – | 112 |
+| Tensile 8, sin MinerU, docTR ni Jev | 11 | 159 | 154 | – | – | 82 |
+
+- **Las dos decisiones distintas eran falsas alarmas** que ahora se aceptan. MinerU leyó un carácter de otra forma; el texto de Paddle era el mismo.
+- **Con servicios apagados, el artículo termina** y ningún bloque dudoso pasa a aceptarse. Tensile 8 es un caso extremo: 154 de sus 159 bloques necesitan a MinerU.
+- **Paddle también varía:** al leer tres veces Tensile 8, cambiaron algunos caracteres en 4 de unos 160 bloques.
+- **Recursos:** 33 GB de GPU y 17 GB de RAM como máximo, con los cinco servicios.
+- **Tiempo:** es el del proceso completo, no solo el de S10. En los experimentos, S10 añadía 1,3 segundos por página, unos 0,25 $ por 1.000 páginas, con *spotting* ya hecho.
+- Los tres lectores de tablas van aparte, con unos 16 GB cada uno. Nada de esto cabe en el portátil de 6 GB.
+
+**Dos ajustes salieron de la prueba.** MinerU reserva GPU por su cuenta, así que ahora se limita con `MINERU_ENGINE_GPU_MEMORY`. Y la traza ya no repite el nombre de una lectura pedida dos veces.
 
 ## 6. Pruebas
 
@@ -105,9 +117,10 @@ Pasan todas: 51 del servicio de Paddle, 424 de la aplicación (una omitida) y 97
 
 | | Consecuencia |
 |---|---|
-| Las imágenes de Docker no se han construido | Pueden fallar al construirlas |
+| Las imágenes de Docker no se han construido | Sus órdenes de instalación funcionaron en el pod, pero la imagen puede fallar por otra cosa |
+| El servidor del modelo de Paddle no limita su GPU en Compose | En el pod se limitó al 25 %. Al compartir GPU hay que configurarlo |
 | No se registró la versión exacta de Jev al medir | Se fijó la última publicada antes de las mediciones; no se puede demostrar que sea la misma |
-| Una lectura nueva puede variar | La equivalencia exacta solo vale con las lecturas guardadas |
+| Una lectura nueva puede variar | La equivalencia exacta solo vale con las lecturas guardadas: en el pod cambiaron 2 de 503 decisiones |
 | **Un bloque que ningún lector encuentra se acepta** | Así decide S10 congelado. En los datos hay 2, ambos correctos. La traza lo indica |
 | 248 bloques de Tensile sin medir | S10 marca 85 y el anterior 91. No se sabe cuántos son errores |
 | Párrafos partidos entre columnas | Paddle pone todo el texto en la primera caja, y suelen quedar marcados |

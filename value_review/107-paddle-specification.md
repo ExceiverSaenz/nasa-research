@@ -155,5 +155,6 @@ checks.
 - Each reader runs in its own container the way it was measured (108), because TeleOCR has no client for a remote server
   and its engine adds a logits processor. The images have not been built or run on a GPU yet: the first real run is
   compared with the measured readings before it is trusted.
-- The images of the text readings (`text_readers/Dockerfile`) have not been built either (110).
+- The images of the text readings (`text_readers/Dockerfile`) have not been built either; their installation and the
+  whole service ran on a rented GPU on 2026-12-24 (110).
 - Paddle's boxes are taken as given on the page Paddle read; a page that Paddle turned has not been tested.

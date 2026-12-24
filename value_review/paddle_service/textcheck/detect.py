@@ -147,7 +147,7 @@ def _entry(page, b):
     else:
         stopped = 'accepted: the readings drop the mark' if codes else 'accepted: no mark'
     trace = {'page': b.block.page, 'block': b.block.number, 'type': b.block.label, 'doubt': doubt, 'rules': codes, 'source': source,
-             'readings': [r for r, s in page.state.items() if s is True], 'failed': failed, 'needed': b.asked,
+             'readings': [r for r, s in page.state.items() if s is True], 'failed': failed, 'needed': list(dict.fromkeys(b.asked)),
              'jev': [{'text': q.text, 'box': list(q.box), 'score': s} for q, s in b.scores], 'stopped': stopped}
     return {'block': b.block, 'doubt': doubt, 'codes': codes, 'reason': reason, 'source': source, 'trace': trace}
 

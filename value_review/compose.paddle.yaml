@@ -69,6 +69,8 @@ services:
     profiles: [text-readers]
     build: { context: ., dockerfile: text_readers/Dockerfile, target: mineru }
     image: value-review-text-mineru:local
+    environment:
+      MINERU_ENGINE_GPU_MEMORY: "${REVIEW_TEXT_MINERU_GPU_MEMORY:-0.25}"   # of a 48 GB GPU, as measured
     restart: unless-stopped
 
   text-doctr:

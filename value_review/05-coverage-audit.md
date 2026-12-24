@@ -449,7 +449,8 @@ Gaps: the tablet layout's field notes are covered by the desktop e2e only.
 | AC-D16 spotting or the check fails | `test_a_paper_with_every_service_down_and_no_spotting`, `test_a_partial_spotting_page_is_read_again_without_its_pictures`, `test_an_error_inside_the_check_marks_only_its_page` | Covered |
 | AC-D17 runs made before | `test_both_forms_of_the_file_are_read_and_no_other`, `test_a_run_made_with_the_earlier_text_check_takes_no_paper_of_this_one` | Covered |
 | Nothing of the experiments is read | `test_the_detector_opens_only_its_model_and_names_no_label_or_paper` | Covered |
-| The containers with real models on a GPU | none: not built or run yet | Not covered |
+| Paddle, MinerU, docTR and Jev for real, two digital papers and a scan, and with services off | By hand on a rented GPU, 2026-12-24 (110) | Covered once |
+| The containers, and the table readers on a GPU | none: not built or run yet | Not covered |
 
 ## From the PDF to the CSV with Flash (BR-R10)
 

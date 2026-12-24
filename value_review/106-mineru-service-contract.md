@@ -33,7 +33,8 @@ asks it at `MINERU_MODEL_VLM_SERVER_URL`, which Compose sets from `REVIEW_MODEL_
 interface, that model and `GET /health` can take its place, for example vLLM on a larger GPU.
 
 With `MINERU_MODEL_VLM_ENGINE=vllm` the language model runs inside this service instead, in full precision: that is how the
-text check was measured, and how `text_readers/Dockerfile` (target `mineru`) starts it.
+text check was measured, and how `text_readers/Dockerfile` (target `mineru`) starts it. `MINERU_ENGINE_GPU_MEMORY` (0 to 1) is the
+part of the GPU it may take: 0.25 of 48 GB when measured.
 
 ## Measured (2026-12-12, RTX 3050 laptop, 6 GB)
 

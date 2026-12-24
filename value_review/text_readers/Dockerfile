@@ -1,6 +1,6 @@
 # The readings that the text check asks for (108; ADR-050), one image each, with the versions of the measured run (S10).
 # Build from value_review/: docker build -f text_readers/Dockerfile --target mineru .
-# Together they load about 20 GB of GPU memory. The images have not been built yet: see 110-s10-integration-report.md.
+# Together they load about 20 GB of GPU memory. The images have not been built yet, only the same steps on a rented GPU: see 110-s10-integration-report.md.
 
 # MinerU 4.0.12 with its language model in vLLM, inside the same program: the MinerU service's server with /blocks.
 FROM python:3.11-slim AS mineru

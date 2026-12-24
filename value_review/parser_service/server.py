@@ -36,12 +36,28 @@ SMALL = ('flash', 'basic')           # the small models in this image are enough
 WITH_MODEL = ('standard', 'advanced')   # these also ask the language model
 ENGINE_INSIDE = os.environ.get('MINERU_MODEL_VLM_ENGINE') == 'vllm'   # the language model runs in this program
 MODEL_URL = os.environ.get('MINERU_MODEL_VLM_SERVER_URL', '').rstrip('/')
+ENGINE_MEMORY = os.environ.get('MINERU_ENGINE_GPU_MEMORY', '')   # the part of the GPU, from 0 to 1, that engine may take
 NAMES = {'markdown.md': 'markdown.md', 'middle_json.json': 'middle.json'}
 
 app = FastAPI(openapi_url=None)
 one_at_a_time = threading.Lock()
 model_ready = threading.Event()
 log = logging.getLogger('uvicorn.error')
+
+
+def limit_engine(share):
+    """MinerU sets vLLM's share of the GPU by itself; other services on the same GPU need theirs."""
+    from vllm.engine.arg_utils import EngineArgs
+    made = EngineArgs.__post_init__
+
+    def limited(self, *args, **kwargs):
+        self.gpu_memory_utilization = share
+        return made(self, *args, **kwargs)
+    EngineArgs.__post_init__ = limited
+
+
+if ENGINE_INSIDE and ENGINE_MEMORY:
+    limit_engine(float(ENGINE_MEMORY))
 
 
 class Zip(DataWriter):
