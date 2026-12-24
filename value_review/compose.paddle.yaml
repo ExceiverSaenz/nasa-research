@@ -1,0 +1,88 @@
+# Parsing with PaddleOCR-VL 1.8 and its table check (107, 108; ADR-049); used together with compose.yaml. Every container
+# here needs an NVIDIA GPU, and the readers about 16 GB each: on a laptop only `paddle` and `paddle-model` fit.
+#   docker compose -f value_review/compose.yaml -f value_review/compose.paddle.yaml --profile paddle up -d --build
+#   add --profile readers for the three table readers on the same machine. A reader that is not running is left out:
+#   the tables are still checked against the PDF text, and what that cannot check stays marked.
+#   add --profile text-readers for the readings of the text check (ADR-050): about 20 GB of GPU more. One that is not
+#   running is left out: the blocks that needed it stay marked, and the paper is parsed all the same.
+# Readers on another computer: set REVIEW_TEXT_MINERU_URL, REVIEW_DOCTR_URL and REVIEW_JEV_URL, and for the tables
+# REVIEW_TELEOCR_URL, REVIEW_MINERU_VL_URL and REVIEW_CHANDRA_URL, in value_review/.env.
+# Chandra's weights have a modified OpenRAIL-M licence with use restrictions: review it before a public deployment.
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+services:
+  review:
+    environment:
+      VALUE_REVIEW_PADDLE_URL: "${REVIEW_PADDLE_URL:-http://paddle:8778}"
+
+  # The Paddle service: no port on this computer, no folder; only the review service talks to it.
+  paddle:
+    <<: *gpu
+    profiles: [paddle]
+    build: { context: ., dockerfile: paddle_service/Dockerfile }
+    image: value-review-paddle:local
+    environment:
+      PADDLE_MODEL_URL: "${REVIEW_PADDLE_MODEL_URL:-http://paddle-model:8118}"
+      PADDLE_TELEOCR_URL: "${REVIEW_TELEOCR_URL:-http://reader-teleocr:8790}"
+      PADDLE_MINERU_VL_URL: "${REVIEW_MINERU_VL_URL:-http://reader-mineru:8790}"
+      PADDLE_CHANDRA_URL: "${REVIEW_CHANDRA_URL:-http://reader-chandra:8790}"
+      PADDLE_MINERU_URL: "${REVIEW_TEXT_MINERU_URL:-http://text-mineru:8777}"
+      PADDLE_DOCTR_URL: "${REVIEW_DOCTR_URL:-http://text-doctr:8791}"
+      PADDLE_JEV_URL: "${REVIEW_JEV_URL:-http://text-jev:18500}"
+    restart: unless-stopped
+
+  # PaddleOCR-VL-1.8-0.9B behind Paddle's own vLLM server.
+  paddle-model:
+    <<: *gpu
+    profiles: [paddle]
+    build: ./paddle_service/model
+    image: value-review-paddle-model:local
+    restart: unless-stopped
+
+  reader-teleocr:
+    <<: *gpu
+    profiles: [readers]
+    build: { context: ./table_readers, target: teleocr }
+    image: value-review-reader-teleocr:local
+    restart: unless-stopped
+
+  reader-mineru:
+    <<: *gpu
+    profiles: [readers]
+    build: { context: ./table_readers, target: mineru }
+    image: value-review-reader-mineru:local
+    restart: unless-stopped
+
+  reader-chandra:
+    <<: *gpu
+    profiles: [readers]
+    build: { context: ./table_readers, target: chandra }
+    image: value-review-reader-chandra:local
+    restart: unless-stopped
+
+  text-mineru:
+    <<: *gpu
+    profiles: [text-readers]
+    build: { context: ., dockerfile: text_readers/Dockerfile, target: mineru }
+    image: value-review-text-mineru:local
+    environment:
+      MINERU_ENGINE_GPU_MEMORY: "${REVIEW_TEXT_MINERU_GPU_MEMORY:-0.25}"   # of a 48 GB GPU, as measured
+    restart: unless-stopped
+
+  text-doctr:
+    <<: *gpu
+    profiles: [text-readers]
+    build: { context: ., dockerfile: text_readers/Dockerfile, target: doctr }
+    image: value-review-text-doctr:local
+    restart: unless-stopped
+
+  text-jev:
+    <<: *gpu
+    profiles: [text-readers]
+    build: { context: ., dockerfile: text_readers/Dockerfile, target: jev }
+    image: value-review-text-jev:local
+    restart: unless-stopped

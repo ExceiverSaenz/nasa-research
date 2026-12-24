@@ -207,6 +207,38 @@ class Workflow(ExtractionBase):
         self.assertEqual([(r['Yield strength'], r['Ultimate tensile strength']) for r in (rows[k] for k in sorted(rows))],
                          [('710 MPa', '846 MPa'), ('655 MPa', ''), ('257.5 MPa', '')])   # corrected as typed, rejected left out
 
+    def test_a_value_from_a_marked_table_cell(self):   # BR-D10: Paddle's table check could not confirm the cell
+        folder = self.parse(('2',))
+        _run, base = self.draft()
+        self.launch(base)
+        cell = {'row': 1, 'col': 1, 'paddle': '710', 'final': '710', 'state': 'marked', 'by': None, 'reason': 'rule R4'}
+        (folder / '2' / 'tables.json').write_text(json.dumps({'schema': 'paddle-tables/1', 'readers': {}, 'tables': [
+            {'page': 1, 'block': 0, 'bbox': [0, 0, 1, 1], 'source': 'pdf', 'readers': [], 'removed_rows': [], 'cells': [cell]}]}), encoding='utf-8')
+        body = self.open('2')
+        found = {(o['feature_id'], o['value']): body['checks'].get(o['observation_id']) for o in body['original']['observations']}
+        self.assertEqual(found[YS, '710'], {'action': ['table:cell_unchecked'],
+                                            'table_cells': [{'page': 1, 'row': 1, 'col': 1, 'text': '710', 'reason': 'rule R4'}]})
+        self.assertIsNone(found[YS, '655'])
+        listed = next(p for p in self.c.get(f'/api/v1/sources/{self.sid()}/papers').json() if p['paper'] == '2')
+        self.assertEqual(listed['needs_check'], 2)   # 710 and the quote on no page
+        self.assertEqual(self.c.delete('/api/v1/parsing/tensile/quick').status_code, 204)   # the run is gone: so are its marks
+        self.assertNotIn('table_cells', json.dumps(self.open('2')['checks']))
+
+    def test_a_value_from_a_marked_text_block(self):   # BR-D12: Paddle's text check could not confirm the block
+        folder = self.parse(('2',))
+        _run, base = self.draft()
+        self.launch(base)
+        block = {'page': 1, 'block': 3, 'bbox': [0, 0, 1, 1], 'type': 'text', 'source': 'pdf', 'codes': ['CIF'],
+                 'reason': 'figures differ from the PDF text: "710" / "71O"', 'text': 'The yield strength was 710 MPa.', 'confidence': 0.42}
+        (folder / '2' / 'text.json').write_text(json.dumps({'schema': 'paddle-text/1', 'checked': 5, 'blocks': [block]}), encoding='utf-8')
+        body = self.open('2')
+        found = {(o['feature_id'], o['value']): body['checks'].get(o['observation_id']) for o in body['original']['observations']}
+        self.assertEqual(found[YS, '710'], {'action': ['text:block_unchecked'], 'text_blocks': [
+            {'page': 1, 'type': 'text', 'source': 'pdf', 'reason': block['reason'], 'confidence': 0.42}]})
+        self.assertIsNone(found[YS, '655'])
+        self.assertEqual(self.c.delete('/api/v1/parsing/tensile/quick').status_code, 204)   # the run is gone: so are its marks
+        self.assertNotIn('text_blocks', json.dumps(self.open('2')['checks']))
+
     def test_papers_that_cannot_be_read(self):   # IT-03, BB-06, WB-03
         folder = self.parse(('2', '5', '20'))
         (folder / '5' / 'markdown.md').write_text(' \n', encoding='utf-8')

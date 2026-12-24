@@ -10,6 +10,9 @@
   `basic`, and `standard` and `advanced` when the language model answers. `device` is the name of the GPU, or `cpu`.
 - **`POST /parse?tier=<tier>`**, the body is the PDF → 200 `application/zip` with `markdown.md`, `middle.json` (MinerU 4) and
   `images/*`. One PDF at a time; others wait.
+- **`POST /blocks?pages=1,4`**, the body is the PDF → 200 `{version, pages: {"4": [{type, bbox, text}]}}`: MinerU's own
+  blocks of those pages, before they are joined into a document, for the text check of the Paddle service (108). Always
+  with Advanced and without reading pictures; whether to use the PDF's text or OCR is decided on the whole PDF.
 
 | Condition | Observable |
 |---|---|
@@ -28,6 +31,10 @@ The language model is a second container (`parser_service/model/Dockerfile`, onl
 of 1.2B parameters, 8 bits, in the CUDA build of llama.cpp, both fixed by sha256 and kept in the image. The MinerU service
 asks it at `MINERU_MODEL_VLM_SERVER_URL`, which Compose sets from `REVIEW_MODEL_URL`. Any server with the OpenAI chat
 interface, that model and `GET /health` can take its place, for example vLLM on a larger GPU.
+
+With `MINERU_MODEL_VLM_ENGINE=vllm` the language model runs inside this service instead, in full precision: that is how the
+text check was measured, and how `text_readers/Dockerfile` (target `mineru`) starts it. `MINERU_ENGINE_GPU_MEMORY` (0 to 1) is the
+part of the GPU it may take: 0.25 of 48 GB when measured.
 
 ## Measured (2026-12-12, RTX 3050 laptop, 6 GB)
 

@@ -1547,3 +1547,68 @@ characters.
 - Extractions launched before have no tier and no notice.
 - The notice is only for Flash. Basic and Standard also take text from the PDF, and have none.
 - A scanned page inside a PDF with text gives only a picture with Flash: its words are not in the text, and nothing says so.
+
+## ADR-049 · Paddle is a second parser, and its service checks its own tables with three readers
+
+**Status** · Accepted (the user chose it on 2026-12-19)
+**Date** · 2026-12-19
+**Reference** · 107-paddle-specification.md, 108-paddle-service-contract.md; extends ADR-042 and BR-P14
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| Paddle as a second parser, its tables checked inside its service (chosen) | What was measured runs as measured; the review service imports no model and no PyMuPDF | One more container, and three readers that need a GPU of about 16 GB each |
+| Check MinerU's tables with Paddle and the readers | One parser | Never measured: MinerU as the main reader with these voters could do better or worse |
+| The table check in the review service | One place for every parser | The review service would need PyMuPDF (AGPL), page images and the readers' clients |
+| A judge model instead of the vote | One more model, not three | Measured: Qwen3-VL-8B changed 12 of 79 correct cells |
+
+### Decision and rationale
+
+The Paddle service answers with the same zip as the MinerU service, so Extraction and `lines.json` need no change. The
+check needs the PDF's characters with their size and baseline, the spotting lines and the page images, which the Paddle
+service already has; it calls the readers by URL. A reader that is not set or fails is left out, and fewer readers mean
+fewer corrections, never a guessed value. `tables.json` keeps what was changed and what is still marked, for Review.
+
+### Consequences
+
+- The Parsing tab chooses a parser; tiers belong to a parser. A run keeps its parser and version (BR-P08).
+- The readers can run on another computer with a GPU; on the expert's laptop (6 GB) only Paddle fits.
+- Chandra's weights restrict some uses; the licences must be reviewed before a public deployment.
+- TeleOCR is called with its own prompts on a plain `vllm serve`; whether its custom logits processor matters is checked
+  against the measured readings on the first real run.
+- Running text is checked in the same service (BR-D11), against the PDF's characters or the spotting lines, and only
+  marked: no correction of text met the rule of changing no correct text (measured 2026-12-22). The model reads each
+  marked block again to give the probability of its least sure word, which only orders what to check first; the
+  confidence of a second reader and nine other methods from the literature did not improve the check (2026-12-20).
+
+## ADR-050 · The text check is the frozen S10 detector, and asks for other readings only when they can matter
+
+**Status** · Accepted (the user chose it)
+**Date** · 2026-12-24
+**Reference** · 107-paddle-specification.md (BR-D11, BR-D13, BR-D14), 108-paddle-service-contract.md,
+110-s10-integration-report.md; changes the text check of ADR-049
+
+### Options considered
+
+| Option | Relevant benefit | Cost or risk |
+|---|---|---|
+| S10 in place of the earlier check (chosen) | Fewer than half the correct units marked in Tensile, and no severe error missed there | Three more services, about 20 GB of GPU |
+| Both checks, chosen by the user | They can be compared in one app | Two flows to maintain; the comparison is made with two branches instead |
+| The experiment's scripts, called as they are | Nothing to rewrite | They read labels, fixed paths and all the readings beforehand |
+| MinerU's blocks from `middle.json` | No new operation | Only 1,346 of the 2,150 blocks that S10 used are there with the same text |
+
+### Decision and rationale
+
+The rules, the model and its order are those frozen after the second round; the model's file is a copy, and its sha256 is
+checked when it is loaded. The code was written again in small modules without paths or labels, and its decisions were
+compared one by one with the frozen ones. A block is decided by trying every answer that the missing readings could
+give: when all lead to the same decision, nothing more is asked. The same rule covers failures: a reading that will not
+come is unknown for ever, so a block that depends on it stays marked.
+
+### Consequences
+
+- `text.json` is `paddle-text/2`, the service's version ends in `+s10`, and a run made before takes no new papers (BR-P08).
+- Without the three services the paper still ends, with more blocks marked (110).
+- Nothing changes for tables, formulas or Extraction; the marks are not given to the extraction model.
+- Changing a threshold or a rule means measuring again: `test_engine.py` and `validar_s10.py` fail otherwise.
