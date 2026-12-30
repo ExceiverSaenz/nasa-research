@@ -1,4 +1,5 @@
-"""A local fake of the MinerU service (106-mineru-service-contract.md), for the tests: no model and no GPU.
+"""A local fake of the MinerU service (106-mineru-service-contract.md), or of the Paddle service (108) with
+``FakeParser('paddleocr-vl')``, for the tests: no model and no GPU.
 
 Every page becomes one text block over the whole page, with the lines of the PDF's text layer. ``fail`` gives a message
 for a PDF (by the sha256 of its bytes), ``zip_for`` another answer, and ``hold`` keeps the next answers waiting.
@@ -23,7 +24,7 @@ def packed(files):
     return out.getvalue()
 
 
-def parsed(pdf):
+def parsed(pdf, name='mineru', version='4.0.12'):
     with PDFIUM:
         doc = pdfium.PdfDocument(pdf)
         texts = [page.get_textpage().get_text_range().replace('\r', '') for page in doc]
@@ -31,14 +32,22 @@ def parsed(pdf):
     pages = [{'page_idx': i, 'blocks': [{'type': 'text', 'bbox': [0, 0, 1, 1], 'content': [{'type': 'text', 'content': t}]}]}
              for i, t in enumerate(texts)]
     return {'markdown.md': '# A parsed paper\n\n' + '\n\n'.join(texts) + '\n\n![](images/page_0_image_1.jpg)\n',
-            'middle.json': json.dumps({'metadata': {'producer': {'name': 'mineru', 'version': '4.0.12'}}, 'pages': pages}),
+            'middle.json': json.dumps({'metadata': {'producer': {'name': name, 'version': version}}, 'pages': pages}),
             'images/page_0_image_1.jpg': b'not really a picture'}
 
 
+PADDLE_TABLES = json.dumps({'schema': 'paddle-tables/1', 'readers': {'teleocr': None, 'mineru': None, 'chandra': None}, 'tables': []})
+PADDLE_TEXT = json.dumps({'schema': 'paddle-text/2', 'checked': 0, 'blocks': []})
+PADDLE_TRACE = json.dumps({'schema': 'paddle-text-trace/1', 'detector': 'S10', 'blocks': []})
+
+
 class FakeParser:
-    def __init__(self):
-        self.version, self.fail, self.zip_for, self.received = '4.0.12', {}, {}, []
-        self.tiers, self.asked = ['flash', 'basic', 'standard', 'advanced'], []   # what it can run; the tier of each PDF
+    def __init__(self, name='mineru'):
+        self.name, self.fail, self.zip_for, self.received = name, {}, {}, []
+        paddle = name == 'paddleocr-vl'
+        self.version = '1.8+paddleocr-3.8.0+s10' if paddle else '4.0.12'
+        self.tiers = ['vl-1.8'] if paddle else ['flash', 'basic', 'standard', 'advanced']   # what it can run now
+        self.asked = []   # the tier of each PDF
         self.hold = threading.Event()
         self.hold.set()
         fake = self
@@ -56,7 +65,7 @@ class FakeParser:
                 self.wfile.write(body)
 
             def do_GET(self):
-                self.answer(200, {'parser': 'mineru', 'version': fake.version, 'tiers': fake.tiers, 'device': 'Test GPU', 'busy': False})
+                self.answer(200, {'parser': fake.name, 'version': fake.version, 'tiers': fake.tiers, 'device': 'Test GPU', 'busy': False})
 
             def do_POST(self):
                 pdf = self.rfile.read(int(self.headers['Content-Length']))
@@ -67,7 +76,12 @@ class FakeParser:
                 if sha in fake.fail:
                     self.answer(500, {'message': fake.fail[sha]})
                 else:
-                    self.answer(200, fake.zip_for.get(sha) or packed(parsed(pdf)), 'application/zip')
+                    files = parsed(pdf, fake.name, fake.version)
+                    if fake.name == 'paddleocr-vl':
+                        files['tables.json'] = PADDLE_TABLES
+                        files['text.json'] = PADDLE_TEXT
+                        files['text_trace.json'] = PADDLE_TRACE
+                    self.answer(200, fake.zip_for.get(sha) or packed(files), 'application/zip')
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.server.daemon_threads = True

@@ -11,6 +11,9 @@
 #   docker compose -f value_review/compose.yaml -f value_review/compose.gpu.yaml --profile parser up -d --build
 #   (without compose.gpu.yaml it runs on the processor, much more slowly, and only the tiers Flash and Basic)
 #   REVIEW_PARSER_URL   optional: a MinerU service somewhere else, for example on a server with a GPU
+# Parsing with PaddleOCR-VL and its table check (ADR-049) needs a GPU; see compose.paddle.yaml:
+#   docker compose -f value_review/compose.yaml -f value_review/compose.paddle.yaml --profile paddle up -d --build
+#   REVIEW_PADDLE_URL   optional: a Paddle service somewhere else
 name: value-review
 
 services:
@@ -46,6 +49,7 @@ services:
       VALUE_REVIEW_WORKSPACE: "${REVIEW_WORKSPACE:+/workspace}"   # empty: no workspace
       VALUE_REVIEW_WORKSPACE_SHOWN: "${REVIEW_WORKSPACE:-}"       # the folder as you know it, shown in Settings
       VALUE_REVIEW_PARSER_URL: "${REVIEW_PARSER_URL:-http://parser:8777}"   # nobody there: the page says so
+      VALUE_REVIEW_PADDLE_URL: "${REVIEW_PADDLE_URL:-}"   # empty: Paddle is not offered (compose.paddle.yaml sets it)
     restart: unless-stopped
 
   # MinerU (106-mineru-service-contract.md): no port on this computer, no folder; only the review service talks to it.

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
-import { STATE, dateOf, noteOf, parserOf, pathOf, sizeOf } from '../lib/parsing.js';
+import { STATE, dateOf, noteOf, parserKeyOf, parserOf, pathOf, servicesOf, sizeOf, tableCheckText, textCheckText, confidenceText } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import AppHeader from './AppHeader.jsx';
 import ParsedText from './ParsedText.jsx';
@@ -23,6 +23,7 @@ export default function ParsingRun({ set, name }) {
   const { state: at, look } = useParsingJob(reload);
   const job = at && at.job && at.job.set === set && at.job.name === name ? at.job : null;
   const busy = Boolean(at && at.job && at.job.running);
+  const own = at && run ? servicesOf(at)[parserKeyOf(run)] : null;   // the service of the run's parser (BR-D07)
 
   useEffect(() => {
     document.title = `${name} · Parsing · Tensile Data Review`;
@@ -57,7 +58,7 @@ export default function ParsingRun({ set, name }) {
           {job && <ParsingJobStrip job={job} look={look} linked={false} />}
           {run.made_here && run.missing > 0 && !(job && job.running) && <div className="pa-strip">
             <span className="c-muted" style={{ flex: '1 1 260px' }}>{run.missing} {run.missing === 1 ? 'paper is' : 'papers are'} pending.</span>
-            <button type="button" className="c-btn primary" disabled={!at || !at.service.ready || busy} onClick={() => setDialog('pending')}>Choose papers to parse</button>
+            <button type="button" className="c-btn primary" disabled={!own || !own.ready || busy} onClick={() => setDialog('pending')}>Choose papers to parse</button>
           </div>}
           <div className="c-tiles">
             {[['Parsed', run.parsed, `of ${run.pdfs} PDFs in the set`],
@@ -120,6 +121,28 @@ function PaperPanel({ run, paper, raw, onRaw }) {
         {note && <div role="status" className={`pa-note${note.warn ? ' warn' : ''}`}>{note.text}</div>}
         {error && <div className="c-error" role="alert">{error}</div>}
         {here && !got && !error && <span className="c-muted">Reading the text…</span>}
+        {got && got.table_check && <div role="status" className={`pa-note${got.table_check.marked ? ' warn' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span>{tableCheckText(got.table_check)}</span>
+          {got.table_check.marked_cells.length > 0 && <details>
+            <summary>Cells to compare with the page</summary>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13 }}>
+              {got.table_check.marked_cells.map((c) => <li key={`${c.page} ${c.row} ${c.col}`} style={{ overflowWrap: 'anywhere' }}>
+                Page {c.page}, row {c.row + 1}, column {c.col + 1}: <span className="c-mono">{c.text || '(empty)'}</span>{c.reason ? <span className="c-muted"> · {c.reason}</span> : null}
+              </li>)}
+            </ul>
+          </details>}
+        </div>}
+        {got && got.text_check && <div role="status" className={`pa-note${got.text_check.marked ? ' warn' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span>{textCheckText(got.text_check)}</span>
+          {got.text_check.marked_blocks.length > 0 && <details>
+            <summary>Text blocks to compare with the page, least sure first</summary>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13 }}>
+              {got.text_check.marked_blocks.map((b, i) => <li key={i} style={{ overflowWrap: 'anywhere' }}>
+                Page {b.page}, {b.type || 'block'}{b.reason ? <span className="c-muted"> · {b.reason}</span> : null}{b.confidence !== null ? <span className="c-muted"> · {confidenceText(b.confidence)}</span> : null}
+              </li>)}
+            </ul>
+          </details>}
+        </div>}
         {got && got.markdown !== null && <ParsedText set={run.set} run={run.name} paper={paper.paper} text={got.markdown} truncated={got.truncated} raw={raw} onRaw={onRaw} />}
         {got && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ fontWeight: 600 }}>Files</span>

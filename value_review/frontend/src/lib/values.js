@@ -44,6 +44,10 @@ export function effectiveValues(original, state, { checks = {}, fields = null } 
       status: d ? d.verdict : 'pending', decision: d || null,
       needsCheck: o.needs_check || extra.length > 0,
       action: (o.action || []).concat(extra.filter((c) => !(o.action || []).includes(c))),
+      // the marked table cells it may come from (BR-D10)
+      tableCells: (checks[o.observation_id] && checks[o.observation_id].table_cells) || [],
+      // the marked text blocks it may come from (BR-D12)
+      textBlocks: (checks[o.observation_id] && checks[o.observation_id].text_blocks) || [],
     }, corrected);
   });
   state.added_values.forEach((v) => {
@@ -106,13 +110,19 @@ export function browseFeatures(original, rows, fields = null) {
   }).filter((f) => f.total > 0);
 }
 
+// How sure Paddle was of the least sure word of the marked text a value comes from; 1 when there is none (BR-D12).
+export const sureness = (r) => Math.min(1, ...(r.textBlocks || []).map((b) => (typeof b.confidence === 'number' ? b.confidence : 1)));
+
 // The value list for the current scope and filters.
 // secFeature narrows a record to one column, secRecord a column to one record (the second filter of the canvas).
+// With onlyCheck, values from text Paddle was least sure of come first; the others keep their order (BR-D12).
 export function inScope(rows, { mode, recordId, featureId, onlyCheck, status, secFeature = '', secRecord = '' }) {
-  return rows.filter((r) => (mode === 'record' ? r.scopeRecordIds.includes(recordId) && (!secFeature || r.featureId === secFeature)
+  const out = rows.filter((r) => (mode === 'record' ? r.scopeRecordIds.includes(recordId) && (!secFeature || r.featureId === secFeature)
     : r.featureId === featureId && (!secRecord || r.scopeRecordIds.includes(secRecord)))
     && (!onlyCheck || r.needsCheck)
     && (status === 'any' || r.status === status));
+  if (!onlyCheck) return out;
+  return out.map((r, i) => [sureness(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 }
 
 export function counts(rows) {

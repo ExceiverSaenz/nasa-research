@@ -24,8 +24,12 @@
 - **`GET /parsing/{set}/{run}`** (OP-P02) → the run plus `papers: [{paper, state, verified, title, pages, tables,
   figures}]`, in number order. States: BR-P03.
 - **`GET /parsing/{set}/{run}/papers/{paper}`** (OP-P03) → `{paper, state, verified, markdown, truncated, files: [{name,
-  files, bytes}], pdf_sha256, manifest_sha256}`. `markdown` is null when there is no text and is cut at 400,000
-  characters (`truncated`). A subfolder is one entry whose name ends in `\`.
+  files, bytes}], pdf_sha256, manifest_sha256, table_check, text_check}`. `markdown` is null when there is no text and is cut at 400,000
+  characters (`truncated`). A subfolder is one entry whose name ends in `\`. `table_check` is null without a Paddle
+  `tables.json` (108), else `{tables, readers, corrected, checked, removed_rows, marked, marked_cells: [{page, row, col,
+  text, reason}]}`, at most 300 cells listed (BR-D06). `readers` are those that read at least one table of the paper.
+  `text_check` is null without a Paddle `text.json`, else `{checked, marked, without_source, marked_blocks: [{page, type,
+  source, reason, confidence}]}`, least sure first (no confidence last), at most 300 blocks listed (BR-D11).
 - **`GET /parsing/{set}/{run}/papers/{paper}/images/{name}`** (OP-P07) → a JPEG, PNG, WebP or GIF of the `images/`
   folder beside the text; anything else is 404 `image_not_found`. SVG is not served, because it can hold scripts.
 

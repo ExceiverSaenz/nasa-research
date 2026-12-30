@@ -64,9 +64,10 @@ class Making(Base):
         return self.finish()
 
     def test_first_workflow(self):   # AC-P09, AC-P10
-        self.assertEqual(self.ws.get(JOBS).json(), {'job': None, 'service': {
-            'configured': True, 'ready': True, 'parser': 'mineru', 'version': '4.0.12', 'device': 'Test GPU',
-            'tiers': ['flash', 'basic', 'standard', 'advanced']}})
+        mineru = {'configured': True, 'ready': True, 'parser': 'mineru', 'version': '4.0.12', 'device': 'Test GPU',
+                  'tiers': ['flash', 'basic', 'standard', 'advanced']}
+        paddle = {'configured': False, 'ready': False, 'parser': None, 'version': None, 'device': None, 'tiers': []}
+        self.assertEqual(self.ws.get(JOBS).json(), {'job': None, 'service': mineru, 'services': {'mineru': mineru, 'paddle': paddle}})
         self.fake.hold.clear()
         job = self.start()
         self.assertEqual((job['running'], job['total'], job['done'], job['paper']), (True, 3, 0, '2'))
@@ -93,7 +94,7 @@ class Making(Base):
         self.start()
         job = self.finish()
         self.assertEqual((job['done'], job['failed']), (1, {'3': 'The GPU ran out of memory.',
-                                                           '10': 'The MinerU service did not answer with a parsed paper.'}))
+                                                           '10': 'The parser service did not answer with a parsed paper.'}))
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ['2', 'run.json'])   # nothing half made
         before = (self.folder / '2' / 'manifest.json').read_bytes()
         self.fake.fail.clear()

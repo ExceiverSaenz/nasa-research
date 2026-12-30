@@ -8,11 +8,14 @@
 
 ## Operations
 
-- **`GET /parsing-jobs`** (OP-P04) → `{job, service}`. `service` is `{configured, ready, parser, version, device,
-  tiers}`; `tiers` are those it can run now. `job` is null, or the running or last job: `{set, name, running, stopping, total, done, paper, tier,
+- **`GET /parsing-jobs`** (OP-P04) → `{job, service, services}`. `service` is MinerU's `{configured, ready, parser, version, device,
+  tiers}`; `tiers` are those it can run now. `services` is `{mineru, paddle}`, each in that form (ADR-049). `job` is null, or the running or last job: `{set, name, running, stopping, total, done, paper, parser, tier,
   failed: {paper: reason}, started_at, ended_at, problem}`.
-- **`POST /parsing-jobs`** (OP-P05) `{set, name, tier?, papers?}` → 202 `{job}`. Makes the run, or adds to one the tool made.
-  `tier` is `flash`, `basic`, `standard` or `advanced`; without it, the run's own, or the one of Settings for a new run.
+- **`POST /parsing-jobs`** (OP-P05) `{set, name, parser?, tier?, papers?}` → 202 `{job}`. Makes the run, or adds to one the tool made.
+  `parser` is `mineru` or `paddle`; without it, the run's own, or MinerU for a new run. `tier` is `flash`, `basic`,
+  `standard` or `advanced` for MinerU and `vl-1.8` for Paddle; without it, the run's own, or for a new run the one of
+  Settings (MinerU) or `vl-1.8` (Paddle). A run made with the other parser is 409 `other_version`; a tier of the other
+  parser is 409 `other_tier`.
   Without `papers`, every PDF of the set that has no folder in the run.
 - **`POST /parsing-jobs/stop`** (OP-P06) → `{job}`.
 - **`GET /parsing-sets/{set}`** (OP-P08) → `{set, papers: [{paper, title}]}`, the PDFs that can be parsed, in number order.
@@ -37,7 +40,8 @@
 | File | Content |
 |---|---|
 | `run.json` | `{parser, variant, version, created_at, made_by: "tensile-data-review"}` |
-| `<n>/markdown.md`, `<n>/middle.json`, `<n>/images/*` | MinerU's output as it came |
+| `<n>/markdown.md`, `<n>/middle.json`, `<n>/images/*` | The parser's output as it came |
+| `<n>/tables.json` | Paddle only: what its table check did (108) |
 | `<n>/lines.json` | `{schema: "tensile-lines/1", source, pages: [{page, blocks: [{index, type, bbox, lines: [{bbox, text}]}]}]}` |
 | `<n>/manifest.json` | `{pdf_sha256, parser, variant, version, parsed_at, files: {name: sha256}}` |
 
@@ -47,5 +51,6 @@ for a page without a text layer.
 
 ## Setting
 
-`VALUE_REVIEW_PARSER_URL`, the address of the MinerU service; empty for none. Compose sets it from `REVIEW_PARSER_URL`,
+`VALUE_REVIEW_PARSER_URL`, the address of the MinerU service; empty for none. `VALUE_REVIEW_PADDLE_URL`, the Paddle
+service's (108); empty for none. Compose sets it from `REVIEW_PARSER_URL`,
 by default its own `parser` container.

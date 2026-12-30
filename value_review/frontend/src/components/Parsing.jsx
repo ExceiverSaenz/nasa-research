@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
-import { dateOf, parserOf, pathOf, serviceText, statusOf } from '../lib/parsing.js';
+import { CHOICES, dateOf, parserOf, pathOf, serviceText, servicesOf, statusOf } from '../lib/parsing.js';
 import { parsingHash } from '../lib/routes.js';
 import AppHeader from './AppHeader.jsx';
 import { DeleteParsingDialog, NewParsingDialog, ParsingJobStrip, useParsingJob } from './ParsingJob.jsx';
@@ -49,8 +49,9 @@ export default function Parsing() {
         {state && state.configured && <>
           <div className="pa-strip">
             <b>Workspace</b><span className="c-mono" style={{ overflowWrap: 'anywhere' }}>{state.shown_root}</span>
-            <span className="c-muted" style={{ flex: '1 1 260px' }}>{at ? serviceText(at.service) : 'Looking for the MinerU service…'}</span>
-            <button type="button" className="c-btn primary" disabled={!at || !at.service.ready || Boolean(at.job && at.job.running)} onClick={() => setAdding(true)}>New parsing</button>
+            <span className="c-muted" style={{ flex: '1 1 260px' }}>{at ? CHOICES.filter(([id]) => servicesOf(at)[id] && (id === 'mineru' || servicesOf(at)[id].configured))
+              .map(([id]) => serviceText(servicesOf(at)[id], id)).join(' ') : 'Looking for the parser services…'}</span>
+            <button type="button" className="c-btn primary" disabled={!at || !Object.values(servicesOf(at)).some((s) => s.ready) || Boolean(at.job && at.job.running)} onClick={() => setAdding(true)}>New parsing</button>
           </div>
           {at && at.job && <ParsingJobStrip job={at.job} look={look} />}
           <section className="c-card" aria-label="Parsing runs">
@@ -95,7 +96,7 @@ export default function Parsing() {
             <pre>{TREE}</pre>
           </section>
           {deleting && <DeleteParsingDialog run={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); look(); reload(); }} />}
-          {adding && <NewParsingDialog runs={runs} service={at.service} onClose={() => setAdding(false)} onStarted={() => { setAdding(false); look(); reload(); }} />}
+          {adding && <NewParsingDialog runs={runs} services={servicesOf(at)} onClose={() => setAdding(false)} onStarted={() => { setAdding(false); look(); reload(); }} />}
         </>}
       </main>
     </div>
