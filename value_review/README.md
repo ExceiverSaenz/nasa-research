@@ -111,7 +111,7 @@ can change the decision, with three more readings: MinerU, docTR and MiniCPM-OCR
 doubt is kept, marked, in `text.json`, with how sure Paddle was of its least sure word; `text_trace.json` says how each
 block was decided. Nobody is asked while a paper is parsed, and a reading that fails leaves the block marked. Review flags
 the values that come from marked blocks, and with "only values to check" shows the least sure first. Measured on the 23
-tensile papers, the check marks 80 of 88 known text errors and 91 correct blocks of 2,820
+tensile papers, the check marks 80 of 88 known text errors and 92 correct blocks of 2,820
 ([110-s10-integration-report.md](110-s10-integration-report.md)).
 
 Every container needs an NVIDIA GPU, and each reader about 16 GB, so they are meant for a server:
@@ -121,8 +121,8 @@ docker compose -f value_review/compose.yaml -f value_review/compose.paddle.yaml 
 ```
 
 Without `--profile readers`, or with a reader that does not answer, the tables are checked against the PDF's text only
-and the rest stays marked. Without `--profile text-readers`, about 20 GB more, more text blocks stay marked; those
-services on another computer are set with `REVIEW_TEXT_MINERU_URL`, `REVIEW_DOCTR_URL` and `REVIEW_JEV_URL`. Readers on another computer are set with `REVIEW_TELEOCR_URL`, `REVIEW_MINERU_VL_URL` and
+and the rest stays marked. Without `--profile text-readers`, about 20 GB more, more text blocks stay marked; with them on the same GPU as the Paddle model, set `REVIEW_PADDLE_MODEL_GPU_MEMORY=0.25` in `value_review/.env`, because by itself
+that model takes half of the GPU. Those services on another computer are set with `REVIEW_TEXT_MINERU_URL`, `REVIEW_DOCTR_URL` and `REVIEW_JEV_URL`. Readers on another computer are set with `REVIEW_TELEOCR_URL`, `REVIEW_MINERU_VL_URL` and
 `REVIEW_CHANDRA_URL`; the Paddle service with `REVIEW_PADDLE_URL`
 ([108-paddle-service-contract.md](108-paddle-service-contract.md)). Chandra's weights have a licence with use
 restrictions; read it before a public deployment.

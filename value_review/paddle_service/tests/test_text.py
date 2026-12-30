@@ -112,12 +112,25 @@ class TextCheck(unittest.TestCase):
         both = reading((SAME, 88, 104), (LINE, 188, 204))
         got, trace = document.check_text(blocks, spotting((SAME, 88, 104), (LINE, 188, 204)), page, Given({'mineru': both, 'doctr': both}, lambda t: .1))
         self.assertEqual(got['checked'], 3)   # the picture is not text
-        self.assertEqual([(b['block'], b['source']) for b in got['blocks']], [(1, 'mineru')])
-        # a block that no reading has is accepted by the frozen decision, and the trace says so (110, limitations)
+        self.assertEqual([(b['block'], b['source']) for b in got['blocks']], [(1, 'mineru'), (2, 'none')])   # no reading has the title
         last = trace['blocks'][2]
-        self.assertEqual((last['doubt'], last['rules'], last['source'], last['stopped']), (False, ['SF'], 'none', 'accepted: no reading has this block'))
+        self.assertEqual((last['doubt'], last['rules'], last['source'], last['stopped']), (True, ['SF'], 'none', 'marked: nothing left to ask could change it'))
+        self.assertEqual(got['blocks'][1]['reason'], 'no second source for this block')
         got, _ = document.check_text(blocks, spotting((SAME, 88, 104), (LINE, 188, 204)), page, Given({'doctr': both}, lambda t: .1))
-        self.assertIn(2, [b['block'] for b in got['blocks']])   # but not when a reading failed
+        self.assertIn(2, [b['block'] for b in got['blocks']])   # nor when a reading failed
+
+    def test_a_block_that_paddle_left_empty_is_marked_when_the_page_has_text(self):
+        both = reading((SAME, 88, 104), (LINE, 188, 204))
+        for page in (pdf((SAME, 100), (LINE, 200)), scan((SAME, 100), (LINE, 200))):
+            for readers in (Given({'mineru': both, 'doctr': both}, lambda t: .99), Given()):
+                got, trace = document.check_text(pages(block('text', SAME, 85, 105), block('text', '', 185, 205)), spotting((SAME, 88, 104), (LINE, 188, 204)), page, readers)
+                b = next(b for b in got['blocks'] if b['block'] == 1)
+                self.assertEqual((b['codes'], b['reason'], trace['blocks'][1]['needed']), (['EST'], 'structure: empty block', []))
+
+    def test_an_alternative_that_jev_could_not_score_leaves_the_block_marked(self):
+        readers = Given({'mineru': reading((LINE, 188, 204)), 'doctr': reading((LINE, 188, 204))}, lambda t: .96 if '570' in t else FAILED)
+        got, trace = document.check_text(pages(block('text', LINE.replace('510', '570'), 185, 205)), spotting((LINE, 188, 204)), pdf((LINE, 200)), readers)
+        self.assertEqual((len(got['blocks']), trace['blocks'][0]['failed']), (1, ['jev']))
 
     def test_a_minus_sign_that_paddle_lost_is_seen_on_the_page(self):
         printed = 'The tests were done at a temperature of -196 degrees in liquid nitrogen.'

@@ -102,6 +102,8 @@ checks.
   - Paddle's text is compared with the PDF's visible characters of its box, and with the spotting lines, MinerU and docTR.
     The rules see different letters, figures, accents or sub- and superscripts, an empty or repeated block, a block with
     no second source, and a minus sign that is printed on the page and missing in the text.
+  - A block that Paddle left empty where the page has text, and a text that neither the PDF, MinerU nor spotting has, are
+    always marked: with nothing to compare, the model below would accept them.
   - A frozen model of three values (is there a mark, is the text far from MinerU's, how many readings differ) decides.
     MiniCPM-OCR-Jev then looks at crops of the differences. It can only silence a mark: at 0.95 or more, when no other
     reading scores better there, and never a sub- or superscript or a minus sign.
@@ -118,7 +120,9 @@ checks.
 - **BR-D13** · A failure never accepts a block and never stops a paper. A page of 200 letters and figures or more where a
   reader gave fewer than half of Paddle's is read once more (spotting, with the pictures painted white) and the longer
   reading is kept; when it is still partial, that reading failed. A service that is not set, does not answer, answers
-  something else or takes too long failed too; after three failures in a row it is not asked again in that paper. A block
+  something else or takes too long failed too; after three failures in a row, or one
+  answer that does not come in time, it is not asked again in that paper. One that is still loading is waited for, up to 3
+  minutes. A block
   that needed a failed reading stays marked (`NC`), and the reason names the reading. An error inside the check marks the
   blocks of its page.
 - **BR-D14** · `text_trace.json` keeps, for every block, what the rules saw, the readings it needed, those that failed,
@@ -138,7 +142,7 @@ checks.
 | AC-D08 | A Paddle run | Add papers with MinerU | Refused with `other_version`; nothing is made |
 | AC-D09 | A finished Paddle paper | Open its folder | `markdown.md`, `middle.json`, `images/`, `lines.json`, `tables.json`, `text.json`, `text_trace.json` and a manifest with their sha256 |
 | AC-D10 | An extraction of a Paddle run; a value reads as a marked cell of its page | Open the paper in Review | The value needs a check; "Check this" gives the cell's page, row, column and reason; the list counts it (`test_flash_workflow.py`, `test_table_marks.py`) |
-| AC-D11 | The saved readings of the 4,865 measured units | The text check runs | The decisions of S10 as it was frozen (`validar_s10.py`, `test_engine.py`; the one difference is in 110) |
+| AC-D11 | The saved readings of the 4,865 measured units | The text check runs | The decisions of S10 as it was frozen (`validar_s10.py`, `test_engine.py`; the differences are in 110) |
 | AC-D12 | A block whose figures or letters differ, in a PDF with text and in a scan | The paper is parsed | It is in `text.json`, with the reason and the source; Paddle's text is unchanged (`test_text.py`, `test_server.py`) |
 | AC-D13 | An extraction of a Paddle run; a value held by a marked block of its page | Open the paper in Review | The value needs a check; "Check this" gives the page, the reason and the confidence; with only values to check, the least sure come first (`test_text_marks.py`, `test_flash_workflow.py`, `fieldFit.test.js`, `review-schema.spec.js`) |
 | AC-D14 | Any subset of the readings | The rule stops | The decision is the one of all the readings; a block that nothing can change asks for nothing (`test_engine.py`) |

@@ -129,12 +129,12 @@ def plain(content):
 def text_blocks(pdf, numbers):
     """{page: [{type, bbox, text}]}. Text or image reading is decided on the whole PDF, not on these pages."""
     from docvortex.document.pdf import PDFDocument
-    with PDFDocument(pdf) as document:
-        mode, count = document.classify(), document.page_count
-    numbers = sorted({n for n in numbers if 1 <= n <= count})
-    if not numbers:
-        return {}
-    with one_at_a_time, tempfile.TemporaryDirectory() as folder:
+    with one_at_a_time, tempfile.TemporaryDirectory() as folder:   # the first look too: PDFium is not thread-safe
+        with PDFDocument(pdf) as document:
+            mode, count = document.classify(), document.page_count
+        numbers = sorted({n for n in numbers if 1 <= n <= count})
+        if not numbers:
+            return {}
         path = Path(folder) / 'paper.pdf'
         path.write_bytes(pdf)
         out = ModelOutput()

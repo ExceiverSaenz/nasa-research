@@ -118,10 +118,10 @@ Pasan todas: 51 del servicio de Paddle, 424 de la aplicación (una omitida) y 97
 | | Consecuencia |
 |---|---|
 | Las imágenes de Docker no se han construido | Sus órdenes de instalación funcionaron en el pod, pero la imagen puede fallar por otra cosa |
-| El servidor del modelo de Paddle no limita su GPU en Compose | En el pod se limitó al 25 %. Al compartir GPU hay que configurarlo |
+| El servidor del modelo de Paddle ocupa la mitad de la GPU | En el pod se limitó al 25 %. Al compartir GPU hay que poner `REVIEW_PADDLE_MODEL_GPU_MEMORY=0.25` |
 | No se registró la versión exacta de Jev al medir | Se fijó la última publicada antes de las mediciones; no se puede demostrar que sea la misma |
 | Una lectura nueva puede variar | La equivalencia exacta solo vale con las lecturas guardadas: en el pod cambiaron 2 de 503 decisiones |
-| **Un bloque que ningún lector encuentra se acepta** | Así decide S10 congelado. En los datos hay 2, ambos correctos. La traza lo indica |
+| **Un bloque que ningún lector encuentra se marca** | S10 congelado lo aceptaba. Se cambió el 27 de diciembre (sección 9) |
 | 248 bloques de Tensile sin medir | S10 marca 85 y el anterior 91. No se sabe cuántos son errores |
 | Párrafos partidos entre columnas | Paddle pone todo el texto en la primera caja, y suelen quedar marcados |
 | Siguen sin detectarse 8 errores en Tensile y 9 en SiC | 2 de los de SiC son graves |
@@ -141,3 +141,16 @@ Trabajo posterior, no incluido aquí:
 2. Tratar los símbolos parecidos.
 3. Cambiar el uso de Jev.
 4. Comparar la extracción de datos entre las dos ramas, cuando esté lista la referencia.
+
+## 9. Cambios tras la revisión (27 de diciembre de 2026)
+
+Las secciones 1 a 6 describen la versión del 24 de diciembre. Después se cambiaron dos decisiones. El modelo congelado es el mismo.
+
+| Caso | Antes | Ahora | Efecto en lo medido |
+|---|---|---|---|
+| Paddle deja vacío un bloque y la página tiene texto | Aceptado | Dudoso | Ninguno: no hay casos |
+| Ni el PDF, ni MinerU, ni *spotting* tienen el texto | Aceptado | Dudoso Tensile: 2 falsas alarmas más (de 90 a 92; coste, de 98 a 100). SiC: ninguno. En los 248 bloques sin medir, 5 dudosos más (de 85 a 90) |
+
+Las demás decisiones de los 4.865 bloques medidos son las mismas, y tablas y fórmulas no cambian.
+
+También se corrigió cómo se tratan los fallos: Jev puede fallar en un solo texto, un servicio puede colgarse o estar cargando, docTR se reinicia si no carga y MinerU no abre dos PDF a la vez.

@@ -93,7 +93,8 @@ are matched with Paddle's by box overlap (intersection over union at least 0.3).
 for 19 pages; about 16 GB of GPU each.
 
 The Paddle model itself is `PaddleOCR-VL-1.8-0.9B` behind `paddleocr genai_server` with vLLM 0.19.0, at
-`PADDLE_MODEL_URL` (`paddle_service/model/`).
+`PADDLE_MODEL_URL` (`paddle_service/model/`). `PADDLE_MODEL_GPU_MEMORY` (0 to 1; 0.5 by default, as Paddle sets it) is the part of
+the GPU it may take: 0.25 of 48 GB when the text check was measured beside it.
 
 ## The readings of the text check
 
@@ -110,7 +111,11 @@ what needed it stays marked (BR-D13).
   page, origin at the top left; a page that could not be read is null; docTR gives lines, without `type`. 400 not a PDF or
   a wrong `pages`; 413 larger than 100 MB; 503 the model is loading; 500 it failed. The client sends 8 pages at a time.
 - **`POST /v1/rm/score`** → for groups of 8 crops with a text, the probability that the text is what the crop shows.
-- Each request waits up to `PADDLE_READER_MINUTES` (10).
+  Jev answers 200 also for a text that it could not score: only `precheck_reject` (a text that cannot be drawn) counts as no
+  score; any other `verdict` that is not `scored` is a failure.
+- Each request waits up to `PADDLE_READER_MINUTES` (10), and all those of a paper up to 20 minutes together. A service that
+  does not answer in time is not asked again in that paper. One that answers 503 is asked again every 5 seconds, for up to 3
+  minutes in a paper.
 
 `text_readers/Dockerfile` has one image for each (Compose profile `text-readers`). The measured run did not record the
 commit of Jev's code nor the revision of its weights: the image takes the last ones published before that run.

@@ -142,8 +142,6 @@ def _entry(page, b):
         stopped = 'Jev silenced the mark'
     elif doubt:
         stopped = 'marked: nothing left to ask could change it'
-    elif 'SF' in codes:   # the frozen decision: with nothing to compare, its learned part does not reach the threshold
-        stopped = 'accepted: no reading has this block'
     else:
         stopped = 'accepted: the readings drop the mark' if codes else 'accepted: no mark'
     trace = {'page': b.block.page, 'block': b.block.number, 'type': b.block.label, 'doubt': doubt, 'rules': codes, 'source': source,
@@ -189,7 +187,7 @@ def _why(page, b, failed):
     if failed:
         codes.add('NC')
         why.append('not checked: no answer from ' + ' and '.join(NAMES[r] for r in failed))
-    elif source == 'none' and not facts.numbering and None not in page.state.values():
+    elif source == 'none' and not facts.numbering and page.state[MINERU] is True and page.state[SPOTTING] is True:
         codes.add('SF')
         why.append('no second source for this block')
     if not codes and (b.open or True in b.possible):

@@ -7,4 +7,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl gcc libgl1
 RUN pip install paddleocr==3.8.0 paddlex==3.8.0 && paddleocr install_genai_server_deps vllm
 EXPOSE 8118
 HEALTHCHECK --interval=30s --timeout=10s --start-period=600s --retries=3 CMD curl -fsS http://127.0.0.1:8118/v1/models
-CMD ["paddleocr", "genai_server", "--model_name", "PaddleOCR-VL-1.8-0.9B", "--backend", "vllm", "--host", "0.0.0.0", "--port", "8118"]
+# The part of the GPU, from 0 to 1, that the server may take. 0.5 is Paddle's own; the text check was measured with 0.25 of 48 GB.
+ENV PADDLE_MODEL_GPU_MEMORY=0.5
+CMD ["sh", "-c", "echo \"gpu-memory-utilization: $PADDLE_MODEL_GPU_MEMORY\" > /tmp/vllm.yaml && exec paddleocr genai_server --model_name PaddleOCR-VL-1.8-0.9B --backend vllm --backend_config /tmp/vllm.yaml --host 0.0.0.0 --port 8118"]

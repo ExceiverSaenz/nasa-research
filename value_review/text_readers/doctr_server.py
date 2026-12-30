@@ -8,6 +8,7 @@ The models and the 300 DPI are those of the measured run. It has no password: pu
 """
 import importlib.metadata
 import logging
+import os
 import re
 import threading
 
@@ -28,10 +29,14 @@ _model = []
 
 
 def load():
-    import torch
-    from doctr.models import ocr_predictor
-    model = ocr_predictor(det_arch='db_resnet50', reco_arch='parseq', pretrained=True)
-    _model.append(model.cuda() if torch.cuda.is_available() else model)
+    try:
+        import torch
+        from doctr.models import ocr_predictor
+        model = ocr_predictor(det_arch='db_resnet50', reco_arch='parseq', pretrained=True)
+        _model.append(model.cuda() if torch.cuda.is_available() else model)
+    except Exception:   # for example, no GPU memory yet: the program ends, and Compose starts it again
+        log.exception('The model could not be loaded')
+        os._exit(1)
 
 
 def lines(page):

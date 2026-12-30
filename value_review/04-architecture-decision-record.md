@@ -1608,6 +1608,8 @@ come is unknown for ever, so a block that depends on it stays marked.
 
 ### Consequences
 
+- Two cases that the model accepts are marked since 2026-12-27: an empty block where the page has text, and a text that no
+  reading has. It costs 2 more correct units of Tensile (110, section 9).
 - `text.json` is `paddle-text/2`, the service's version ends in `+s10`, and a run made before takes no new papers (BR-P08).
 - Without the three services the paper still ends, with more blocks marked (110).
 - Nothing changes for tables, formulas or Extraction; the marks are not given to the extraction model.

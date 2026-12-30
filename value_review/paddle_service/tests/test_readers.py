@@ -103,6 +103,37 @@ class PageReaders(unittest.TestCase):
             with service(lambda *_, wrong=wrong: (200, wrong)) as (url, _):
                 self.assertEqual(client(url).pages(MINERU, [1]), {1: None}, wrong)
 
+    def test_a_service_that_does_not_answer_in_time_is_asked_once(self):
+        def hangs(*_):
+            time.sleep(1)
+            return 200, {}
+        with service(hangs) as (url, seen):
+            c = client(url, minutes=.2 / 60)
+            self.assertEqual(c.pages(MINERU, list(range(1, 11))), dict.fromkeys(range(1, 11)))
+            self.assertEqual(len(seen), 1)
+
+    def test_the_readings_of_a_paper_have_a_time_limit_together(self):
+        with service(lambda _, pages, __: (200, {'pages': {str(n): rows('a') for n in pages}})) as (url, seen), mock.patch.object(readers, 'ALL_MINUTES', 0):
+            self.assertEqual(client(url).pages(MINERU, [1]), {1: None})
+            self.assertEqual(seen, [])
+
+    def test_a_service_that_is_loading_is_waited_for_but_not_for_ever(self):
+        ready = []
+
+        def loads(_, pages, __):
+            ready.append(1)
+            return (200, {'pages': {str(n): rows('a') for n in pages}}) if len(ready) > 5 else (503, {})
+        with mock.patch.object(readers, 'PAUSE', .01):
+            with service(loads) as (url, _):
+                self.assertEqual(client(url).pages(MINERU, [1]), {1: rows('a')})
+            with service(lambda *_: (503, {})) as (url, seen), mock.patch.object(readers, 'LOADING', .05):
+                c = client(url)
+                self.assertEqual(c.pages(MINERU, [1, 2]), {1: None, 2: None})
+                asked = len(seen)
+                self.assertEqual((c.pages(MINERU, [3]), len(seen)), ({3: None}, asked))
+                self.assertLess(asked, 10)
+
+    def test_a_service_that_is_slow_is_a_failure(self):
         def slow(*_):
             time.sleep(1)
             return 200, {'pages': {'1': rows('a')}}
@@ -123,8 +154,11 @@ class Jev(unittest.TestCase):
         self.assertEqual((seen[0]['input_form'], sorted(seen[0]['items'][0])), ('ternary', ['case_id', 'category', 'image', 'ocr_text']))
 
     def test_what_does_not_answer_is_a_failure_not_a_score(self):
-        with service(lambda *_: (503, {})) as (url, _):
+        with service(lambda *_: (500, {})) as (url, _):
             self.assertEqual(client(url, name='jev').scores(self.ASKED), [FAILED] * 10)
+        said = [('scored', .9), ('precheck_reject', 0.0), ('render_error', 0.0), ('encode_error', -1.0), ('forward_error', -1.0)]
+        with service(lambda *_: (200, {'results': [{'case_id': str(i), 'verdict': v, 'prob_yes': p} for i, (v, p) in enumerate(said)]})) as (url, _):
+            self.assertEqual(client(url, name='jev').scores(self.ASKED[:5]), [.9, None, FAILED, FAILED, FAILED])
         with service(lambda *_: (200, {'results': [{'case_id': '0', 'prob_yes': .9}]})) as (url, _):
             self.assertEqual(client(url, name='jev').scores(self.ASKED[:2]), [.9, FAILED])
         self.assertEqual(client('', name='jev').scores(self.ASKED[:1]), [FAILED])
@@ -143,13 +177,14 @@ class Services(unittest.TestCase):
         self.assertEqual(http.post('/blocks?pages=a', content=self.pdf).status_code, 400)
 
     def test_mineru(self):
-        made = []
+        made, alone = [], []
 
         class Document:
             page_count = 3
 
             def __init__(self, data):
                 self.data = data
+                alone.append(sys.modules['parser_service.server'].one_at_a_time.locked())
 
             def __enter__(self):
                 return self
@@ -188,6 +223,7 @@ class Services(unittest.TestCase):
             self.refuses(http)
         sys.modules.pop('parser_service.server', None)
         self.assertEqual(made, [{'tier': 'advanced', 'parse_mode': 'ocr', 'image_analysis': False}, '1,3'])   # the mode of the whole PDF
+        self.assertEqual(alone, [True])   # PDFium is not thread-safe
         self.assertEqual(got['pages'], {'1': [{'type': 'text', 'bbox': [0, 0, 1, 1], 'text': 'at \\(T_{c}\\) K'}], '3': [{'type': 'image', 'bbox': [0, 0, 1, 1], 'text': ''}]})
 
     def test_doctr(self):
@@ -203,6 +239,9 @@ class Services(unittest.TestCase):
         with mock.patch('importlib.metadata.version', return_value='1.2.0'), mock.patch('threading.Thread'):
             sys.modules.pop('text_readers.doctr_server', None)
             from text_readers import doctr_server as server
+        with mock.patch.dict(sys.modules, {'torch': None}), mock.patch.object(server.os, '_exit') as ends, self.assertLogs(server.log):
+            server.load()
+        ends.assert_called_once_with(1)   # Compose starts it again
         http = TestClient(server.app)
         self.assertEqual(http.post('/blocks?pages=1', content=self.pdf).status_code, 503)
         server._model.append(model)

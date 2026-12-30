@@ -4,6 +4,9 @@ doubt, never accept it.
 
 Ported from the frozen S10 detector (kdd4/congelado/aplicar.py and kdd5/motor.py). ``model.json`` is the frozen
 candidatas.json, byte by byte; the service does not start with another one.
+
+Two cases are marked here without asking the model, which accepted them because it has nothing to compare (110): a block
+that Paddle left empty where the page has text, and a text that neither the PDF, MinerU nor the spotting pass has.
 """
 import collections
 import functools
@@ -68,14 +71,15 @@ TABLE = decision_table(read_model())
 
 
 def decide(marks, structure, no_source, minus_image, minus_text, distance, differ, silenced):
-    """The frozen decision, True: in doubt. A position mark or a lost minus sign always marks; Jev can only silence."""
+    """The decision, True: in doubt. A position mark, a lost minus sign or a text with no source always marks; Jev can only
+    silence."""
     position, seen = any(p for p, _ in marks), any(s for _, s in marks)
     minus = minus_image or minus_text and not (seen or structure or no_source)
     known = [x for x in differ if x is not None]
     mark = bool(marks) or structure or no_source or minus
     share = sum(known) / len(known) if known else None
     silenced = silenced and marks and not position and all(s for _, s in marks)
-    return bool((TABLE[mark, distance, share] or position) and not silenced or minus)
+    return bool((TABLE[mark, distance, share] or position or no_source) and not silenced or minus)
 
 
 def _could_say(reader, pdf, figure):
@@ -98,6 +102,8 @@ def _could_say(reader, pdf, figure):
 def study(facts, silenced=None):
     """``(decisions still possible, readings that can change them)``. ``silenced``: whether Jev silences the block with the
     readings at hand; None while it is not known (not asked, or it failed)."""
+    if facts.lost:
+        return frozenset({True}), frozenset()
     if facts.unknown_structure:
         return frozenset({False, True}), frozenset()
     missing = [r for r, v in zip(READERS, facts.readings, strict=True) if v is None]

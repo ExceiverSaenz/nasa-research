@@ -53,6 +53,7 @@ class Facts:
     pdf_differs: int | None
     readings: tuple         # (MinerU, spotting, docTR): what each one says, or None while it is unknown
     unknown_structure: bool = False   # Paddle's text is empty and the reading that would show it failed
+    lost: bool = False      # Paddle's text is empty and the page has text there
 
 
 def _same_form(text):
@@ -126,7 +127,8 @@ def facts_of(block, at_hand, failed, page):
         minus_image=pdf and _minus_in_image(block, page), minus_text=_lost(events), marks=_kinds(certain),
         open_symbol=bool(waiting and symbols),
         pdf_differs=_differs(paddle, _same_form(base.norm(block.pdf, base.SETTINGS, True))) if pdf else None,
-        readings=tuple(says.get(r) for r in READERS), unknown_structure=empty and not pdf and SPOTTING in failed)
+        readings=tuple(says.get(r) for r in READERS), unknown_structure=empty and not pdf and SPOTTING in failed,
+        lost=hidden)
 
 
 def _minus_in_image(block, page):
