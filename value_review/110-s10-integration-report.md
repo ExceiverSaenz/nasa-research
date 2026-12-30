@@ -149,8 +149,25 @@ Las secciones 1 a 6 describen la versión del 24 de diciembre. Después se cambi
 | Caso | Antes | Ahora | Efecto en lo medido |
 |---|---|---|---|
 | Paddle deja vacío un bloque y la página tiene texto | Aceptado | Dudoso | Ninguno: no hay casos |
-| Ni el PDF, ni MinerU, ni *spotting* tienen el texto | Aceptado | Dudoso Tensile: 2 falsas alarmas más (de 90 a 92; coste, de 98 a 100). SiC: ninguno. En los 248 bloques sin medir, 5 dudosos más (de 85 a 90) |
+| Ni el PDF, ni MinerU, ni *spotting* tienen el texto | Aceptado | Dudoso | Tensile: 2 falsas alarmas más (de 90 a 92; coste, de 98 a 100). SiC: ninguno. En los 248 bloques sin medir, 5 dudosos más (de 85 a 90) |
 
 Las demás decisiones de los 4.865 bloques medidos son las mismas, y tablas y fórmulas no cambian.
 
 También se corrigió cómo se tratan los fallos: Jev puede fallar en un solo texto, un servicio puede colgarse o estar cargando, docTR se reinicia si no carga y MinerU no abre dos PDF a la vez.
+
+### Prueba en GPU de esta versión (29 de diciembre de 2026)
+
+Misma GPU y mismos documentos que en la sección 5. Los 17 errores conocidos quedan marcados. Después se provocaron los fallos:
+
+| Prueba | Resultado |
+|---|---|
+| Bloque vacío y texto inventado, en una página digital y otra escaneada | Los dos dudosos, por `EST` y `SF` |
+| Ocho peticiones a la vez a MinerU | Ningún fallo; mismo texto que de una en una |
+| MinerU colgado (espera reducida a 1 minuto) | Una sola petición; el documento termina en 170 s con 154 de 159 bloques dudosos |
+| docTR cargando durante 40 s | Se le espera; 12 de 12 errores y ninguna lectura fallida |
+| docTR sin memoria en la GPU | El proceso termina con código 1; con memoria, el arranque siguiente funciona |
+| Jev recibe una imagen que no lo es | Responde `forward_error`, el caso que ahora cuenta como fallo |
+
+- **Tiempos:** Tensile 2, 163 s; Tensile 8, 105 s; SiC 1, 119 s. Con los fallos provocados, hasta 35 GB de GPU.
+- **Las lecturas varían un poco entre ejecuciones.** Frente a las guardadas cambian 4 de 503 decisiones, todas en bloques correctos: 2 dudosos más y 2 menos.
+- **Sin probar:** las imágenes de Docker y el reinicio automático de Compose.
